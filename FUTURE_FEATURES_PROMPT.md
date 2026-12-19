@@ -1,0 +1,141 @@
+# Progressive implementation prompt
+
+Implement the following features in `arpeggiator-groove-studio` one phase at a time. Do not implement several unrelated phases in a single change. Preserve all existing behavior, the real-time chord/arpeggio playback, the drum machine, presets, and 4/4 and 12/8 meter support.
+
+After completing each phase:
+- explain what changed;
+- list changed files;
+- add or update automated tests;
+- run the relevant tests and production build;
+- stop and report the next phase rather than continuing automatically.
+
+Use the Angular 22 architecture already present in the workspace. Prefer explicit TypeScript data models and pure helper functions for parsing, notation, and musical calculations. Keep UI components responsive and usable on a smartphone.
+
+## Phase 1 — Separate views and navigation
+
+Split the monolithic UI into separate Angular route/page components and templates:
+- `Song` / progression and notation editor;
+- `Harmony` / key and voicing settings;
+- `Groove` / drum sequencer and mixer;
+- `Library` / load, save, iReal import/export;
+- `Settings` / tempo, meter, playback, and PWA controls.
+
+Each view should have its own HTML template file and a focused component. This phase is the first implementation step because route-based separation simplifies every later feature.
+
+Shared data must live in services or signals with clear ownership. Remove duplicate parsing and playback logic. Add route tests and regression tests proving the phase does not break playback, file handling, or drum sequencing.
+
+If the app remains offline, ensure every route works after a static production build and has a valid fallback route.
+
+## Phase 2 — Foundation and chord extension support
+
+Expand chord parsing and the chord dictionary to support:
+- sixth chords: `6`, `m6`, `min6`;
+- diminished chords: `dim`, `°`, `dim7`, `°7`;
+- half-diminished: `m7b5`, `ø`, `ø7`; invent a clearer code, such as `semidim`;
+- ninth chords: `9`, `m9`, `maj9`, `add9`;
+- slash chords, for example `C/E`, `Dm/A`, `G7/B`, with or without additional chord qualities;
+- existing major, minor, seventh, sus, and flat-ninth chords.
+
+Represent slash chords separately from their quality so the bass note can be computed independently. Add unit tests for parsing, transposition if applicable, voicing, and both common ASCII and Unicode spellings.
+
+## Phase 3 — Notation and song structure
+
+Introduce a song structure model that supports measures, sections, repeats, labels, and multiple endings:
+- measure-based data;
+- repeat signs (`ritornello` / repeat barlines); a good choice would be `|:` and `:|`;
+- repeat with multiple endings: `1.` and `2.`;
+- section labels: `A`, `B`, `C`, and custom labels;
+- an optional section label shown above the relevant measures.
+
+Keep the existing pipe-separated text input working. Add a structured notation editor in addition to the text input, and add enough data to let playback expand repeats and multiple endings correctly. Store user-facing names in Italian and/or English consistently with the existing UI.
+
+## Phase 4 — File-based song storage
+
+Before implementing this phase, stop and negotiate the format and workflow with the developer. The final design must explicitly choose and document whether saved songs use:
+- human-readable text notation;
+- versioned JSON;
+- a text-oriented chord-sheet format;
+- or a hybrid format.
+
+Confirm requirements for direct editing in a text editor, including syntax simplicity, comments, line-oriented structure, diff friendliness, backward compatibility, and migration behavior. Do not silently choose a format or begin implementation until that agreement is reached.
+
+Once negotiated, implement controls for:
+- new song;
+- open/load from a local file;
+- save/export a local file;
+- browser-native validation and error reporting;
+- recent-session recovery in browser storage.
+
+The format must include title, key/tonality, meter, tempo, chord progression, section notation, drum tracks, drum steps, and mixer volumes. Include sample song fixtures and import/export tests. Never persist audio or state unexpectedly outside the browser's local storage.
+
+## Phase 5 — Drum instruments and musician-oriented fills
+
+Extend the drum mixer with:
+- crash cymbal;
+- cowbell;
+- brushes on snare.
+
+Add audio synthesis or assets appropriate to each instrument, with volume and mute behavior integrated into the existing mixer. Preserve the current drum track model and add a migration default for older sessions.
+
+Add deterministic turnaround fills at the end of 4-, 8-, or 16-bar sections:
+- fill only on the final bar of the group unless disabled;
+- make a single fill event model shared by playback and the grid preview;
+- support 4/4 and 12/8-aware patterns;
+- provide intensity and instrument/style options;
+- allow user enable/disable and preview.
+
+Add tests for boundary detection, fill timing, and 12/8 step indexing.
+
+## Phase 6 — Harmony analysis and alternate voicing
+
+Add a tonality/key setting for the song with major and minor keys.
+
+For every recognized chord, calculate and display:
+- Roman-numeral grade for diatonic chords, for example `I`, `ii`, `V7`, `vii°`;
+- secondary dominant notation such as `V/ii` and `V/vi`;
+- slash-bass notation in standard music notation;
+- relative and accidentals in a clear, concise way.
+
+For bass voicing, add an option to omit the root of the chord and use the best available voicing:
+- bass should use the slash-bass note when present;
+- otherwise use the harmonic root or tonic according to song tonality;
+- upper voices should omit the duplicated root where the option is enabled;
+- preserve existing voicing behavior as the default until the user enables the new mode.
+
+Display grade and chord name together without cluttering the playback cards. Add tests for key calculations, secondary dominants, enharmonic spellings, and root omission.
+
+## Phase 7 — Standalone browser and smartphone support
+
+Make the application directly usable from a static build without running the Angular project:
+- add PWA metadata, manifest, icons, service worker/cache strategy, and install instructions;
+- support offline loading of a previously opened app;
+- make all primary controls large enough for touch;
+- verify portrait and landscape layouts on small phones;
+- provide safe-area and orientation handling;
+- avoid horizontal page overflow in the notation and drum views;
+- ensure browsers expose the local-file load/save controls correctly.
+
+Add a production static deployment configuration and instructions for serving `dist` over HTTPS. Do not introduce a server dependency for core features.
+
+## Phase 8 — iReal compatibility
+
+Add support for iReal-compatible songs:
+- first implement a read-only iReal import parser for the iReal URL/text format commonly used for playlists and songs;
+- preserve title, composer/author when available, key, meter, tempo, sections, chord symbols, repeat bars, and alternate endings;
+- normalize unsupported or ambiguous chord symbols into an editable representation instead of silently dropping them;
+- show an import preview and a warning list before loading the song;
+- add iReal export for the app's supported subset of notation;
+- document unsupported constructs and data-loss limitations.
+
+Because iReal formats are not fully standardized, isolate parsing/export code in dedicated pure TypeScript modules and test it with several fixtures. Do not contact external services or require an API key.
+
+## Delivery rules
+
+- Start with the smallest useful increment in each phase.
+- Keep backward compatibility with existing saved/app state where possible.
+- Never silently change a chord's meaning.
+- Use clear code names; preserve type safety and accessibility.
+- Avoid adding a heavy external music library unless it is necessary and justified.
+- Include loading, empty, disabled, and error states for new UI.
+- Keep all web audio initialization behind an explicit user action when required by browser policies.
+- Verify the final app on a desktop browser and at least one smartphone-size viewport.
