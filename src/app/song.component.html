@@ -1,7 +1,26 @@
 <section class="view-card">
-  <div class="view-heading"><div><p class="eyebrow">Progressione</p><h2>Canzone</h2></div></div>
+  <div class="view-heading">
+    <div>
+      <p class="eyebrow">Progressione</p>
+      <h2>Canzone</h2>
+    </div>
+    <div class="voicing-synopsis" aria-label="Note dell'accordo corrente">
+      <span>Voicing</span>
+      @if (studio.currentChordVoicingNames().length) {
+        <strong>{{ studio.currentChordVoicingNames().join(' · ') }}</strong>
+      } @else {
+        <strong>—</strong>
+      }
+    </div>
+  </div>
   <label for="chord-input">Sequenza accordi <span>(battute separate da |)</span></label>
-  <input id="chord-input" class="text-input" [value]="studio.chordProgressionStr()" (input)="studio.setChordProgression($any($event.target).value)" placeholder="es. C | Am | F | G" />
+  <input
+    id="chord-input"
+    class="text-input"
+    [value]="studio.chordProgressionStr()"
+    (input)="studio.setChordProgression($any($event.target).value)"
+    placeholder="es. C | Am | F | G"
+  />
   <div class="preset-row">
     @for (preset of studio.presets; track preset.label) {
       <button type="button" (click)="studio.setChordProgression(preset.code)">{{ preset.label }}</button>

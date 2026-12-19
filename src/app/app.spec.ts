@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { appRoutes } from './app.routes';
-import { getArpeggioNote, parseChord, parseMeasures, StudioStateService } from './studio-state.service';
+import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
@@ -107,5 +107,91 @@ describe('Phase 1 routes and shared playback state', () => {
     studio.setTimeSignature('12/8');
     expect([0, 3, 6, 9].every(step => studio.isMainBeatStep(step))).toBe(true);
     expect(studio.isMainBeatStep(2)).toBe(false);
+  });
+
+  it('parses sixth, diminished, semidiminished, and ninth qualities', () => {
+    expect(parseChordSymbol('C6').qualityCode).toBe('6');
+    expect(parseChordSymbol('Dm6').qualityCode).toBe('m6');
+    expect(parseChordSymbol('B°').qualityCode).toBe('dim');
+    expect(parseChordSymbol('Bdim7').qualityCode).toBe('dim7');
+    expect(parseChordSymbol('Aø').qualityCode).toBe('m7b5');
+    expect(parseChordSymbol('Asemidim').qualityCode).toBe('m7b5');
+    expect(parseChordSymbol('C9').qualityCode).toBe('9');
+    expect(parseChordSymbol('Cm9').qualityCode).toBe('m9');
+    expect(parseChordSymbol('Cmaj9').qualityCode).toBe('maj9');
+    expect(parseChordSymbol('Cadd9').qualityCode).toBe('add9');
+  });
+
+  it('keeps slash bass separate from chord quality', () => {
+    expect(parseChordSymbol('C/E')).toEqual({
+      root: 'C', quality: '', qualityCode: '', slashBass: 'E', intervals: [0, 4, 7]
+    });
+    expect(parseChordSymbol('Dm/A').slashBass).toBe('A');
+    expect(parseChordSymbol('G7/B').qualityCode).toBe('7');
+    expect(parseChord('C/E')[0]).toBeLessThan(60);
+  });
+
+  it('recognizes Unicode diminished and flat-ninth spellings', () => {
+    expect(parseChordSymbol('F°7').qualityCode).toBe('dim7');
+    expect(parseChordSymbol('Aø7').qualityCode).toBe('m7b5');
+    expect(parseChordSymbol('G7♭9').qualityCode).toBe('7b9');
+  });
+
+  it('transposes roots, qualities, and slash bass without changing meaning', () => {
+    expect(transposeChord('C/E', 2)).toBe('D/F#');
+    expect(transposeChord('Dm7/A', 3)).toBe('Fm7/C');
+    expect(transposeChord('B°7', 1)).toBe('C°7');
+  });
+
+  it('builds interval voicings for ninth and half-diminished chords', () => {
+    expect(parseChord('Cmaj9')).toHaveLength(5);
+    expect(parseChord('Cm9')).toHaveLength(5);
+    expect(parseChord('Aø7')).toHaveLength(4);
+  });
+
+  it('converts MIDI note numbers to note names', () => {
+    expect(midiNoteName(60)).toBe('C');
+    expect(midiNoteName(61)).toBe('C#');
+    expect(midiNoteName(63)).toBe('D#');
+    expect(midiNoteName(67)).toBe('G');
+  });
+
+  it('converts note names to MIDI note numbers', () => {
+    expect(midiNoteNames('C')).toContain(60);
+    expect(midiNoteNames('C#')).toContain(61);
+    expect(midiNoteNames('D#')).toContain(63);
+    expect(midiNoteNames('G')).toContain(67);
+  });
+
+  it('converts MIDI voicings to readable note names', () => {
+    expect(midiNoteName(60)).toBe('C');
+    expect(midiNoteName(64)).toBe('E');
+    expect(midiNoteName(67)).toBe('G');
+    expect(midiNoteNames([60, 64, 67])).toEqual(['C', 'E', 'G']);
+  });
+
+  it('provides a current-chord note-name preview in the shared service', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('C/E | Am | F G');
+    studio.currentMeasureIndex.set(0);
+    studio.currentChordInMeasureIndex.set(0);
+    expect(studio.currentChordVoicingNames()).toEqual(['E', 'C', 'G']);
+  });
+
+  it('uses flat or sharp spellings based on the chord name', () => {
+    expect(chordUsesFlats('Bb')).toBe(true);
+    expect(chordUsesFlats('Eb7')).toBe(true);
+    expect(chordUsesFlats('C/E')).toBe(false);
+    expect(chordUsesFlats('F#')).toBe(false);
+    expect(midiNoteNames([61, 65, 68], false, true)).toEqual(['C♯', 'F', 'G♯']);
+    expect(midiNoteNames([61, 65, 68], true, true)).toEqual(['D♭', 'F', 'A♭']);
+  });
+
+  it('shows Bemolle chord voicings with Unicode flat alterations', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('Bb | Eb7');
+    studio.currentMeasureIndex.set(0);
+    studio.currentChordInMeasureIndex.set(0);
+    expect(studio.currentChordVoicingNames()).toEqual(['B♭', 'D', 'F']);
   });
 });

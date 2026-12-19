@@ -16,3 +16,12 @@
     <input type="range" min="0" max="100" [value]="studio.volume()" (input)="studio.volume.set(+$any($event.target).value)" />
   </label>
 </section>
+<div class="chord-dictionary" aria-label="Accordi riconosciuti">
+    <p><strong>Accordi riconosciuti</strong></p>
+    @for (item of studio.parsedChordSymbols(); track item.symbol) {
+      <div class="chord-detail">
+        <span>{{ item.symbol }}</span>
+        <small>{{ item.parsed.root }} · {{ item.parsed.qualityCode || 'major' }}@if (item.parsed.slashBass) { · basso {{ item.parsed.slashBass }} }</small>
+      </div>
+    }
+  </div>

@@ -10,38 +10,73 @@ const NOTE_TO_SEMITONE: Record<string, number> = {
   A: 9, 'A#': 10, BB: 10, B: 11, CB: 11
 };
 
-const CHORD_INTERVALS: Record<string, number[]> = {
-  '': [0, 4, 7], maj: [0, 4, 7], m: [0, 3, 7], min: [0, 3, 7], '-': [0, 3, 7],
-  '7': [0, 4, 7, 10], dom7: [0, 4, 7, 10], '7b9': [0, 4, 7, 10, 13],
-  '7♭9': [0, 4, 7, 10, 13], dom7b9: [0, 4, 7, 10, 13], 'dom7♭9': [0, 4, 7, 10, 13],
-  maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], min7: [0, 3, 7, 10],
-  dim: [0, 3, 6], dim7: [0, 3, 6, 9], sus4: [0, 5, 7], sus2: [0, 2, 7], '5': [0, 7]
-};
+const SHARP_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT_NOTES = ['C', 'DB', 'D', 'EB', 'E', 'F', 'GB', 'G', 'AB', 'A', 'BB', 'B'];
 
-export function parseChord(chordStr: string, omitRootForFlatNinth = false): number[] {
-  if (!chordStr) return [60, 64, 67];
-  const match = chordStr.trim().match(/^([A-Ga-g][#b]?)(.*)$/);
-  if (!match) return [60, 64, 67];
-  const rootName = match[1].toUpperCase();
-  const quality = match[2].trim().toLowerCase();
-  const baseSemitone = NOTE_TO_SEMITONE[rootName] ?? 0;
-  const intervals = CHORD_INTERVALS[quality] ?? [0, 4, 7];
-  let baseMidi = 60 + baseSemitone;
-  if (baseMidi < 53) baseMidi += 12;
-  const notes = intervals.map(interval => baseMidi + interval);
-  const isDominantFlatNinth = ['7b9', '7♭9', 'dom7b9', 'dom7♭9'].includes(quality);
-  return omitRootForFlatNinth && isDominantFlatNinth ? notes.slice(1) : notes;
+export interface ParsedChord {
+  root: string;
+  quality: string;
+  qualityCode: string;
+  slashBass: string | null;
+  intervals: number[];
+}
+
+const CHORD_QUALITIES: Array<{ spellings: string[]; code: string; intervals: number[] }> = [
+  { spellings: ['maj9'], code: 'maj9', intervals: [0, 4, 7, 11, 14] },
+  { spellings: ['dom7b9', 'dom7♭9', '7b9', '7♭9'], code: '7b9', intervals: [0, 4, 7, 10, 13] },
+  { spellings: ['m7b5', 'ø7', 'half-diminished7', 'half diminished7'], code: 'm7b5', intervals: [0, 3, 6, 10] },
+  { spellings: ['min7', 'm7'], code: 'm7', intervals: [0, 3, 7, 10] },
+  { spellings: ['maj7'], code: 'maj7', intervals: [0, 4, 7, 11] },
+  { spellings: ['min6', 'm6'], code: 'm6', intervals: [0, 3, 7, 9] },
+  { spellings: ['dim7', '°7'], code: 'dim7', intervals: [0, 3, 6, 9] },
+  { spellings: ['sus4'], code: 'sus4', intervals: [0, 5, 7] },
+  { spellings: ['sus2'], code: 'sus2', intervals: [0, 2, 7] },
+  { spellings: ['add9'], code: 'add9', intervals: [0, 4, 7, 14] },
+  { spellings: ['m9'], code: 'm9', intervals: [0, 3, 7, 10, 14] },
+  { spellings: ['dom7', '7'], code: '7', intervals: [0, 4, 7, 10] },
+  { spellings: ['dim', '°'], code: 'dim', intervals: [0, 3, 6] },
+  { spellings: ['semidim', 'ø'], code: 'm7b5', intervals: [0, 3, 6, 10] },
+  { spellings: ['min', 'm', '-'], code: 'm', intervals: [0, 3, 7] },
+  { spellings: ['maj'], code: 'maj', intervals: [0, 4, 7] },
+  { spellings: ['6'], code: '6', intervals: [0, 4, 7, 9] },
+  { spellings: ['9'], code: '9', intervals: [0, 4, 7, 10, 14] },
+  { spellings: ['5'], code: '5', intervals: [0, 7] },
+  { spellings: [''], code: '', intervals: [0, 4, 7] }
+];
+
+function canonicalNote(note: string): string {
+  const upper = note.trim().toUpperCase();
+  if (/^[A-G][#B]?$/.test(upper)) {
+    if (upper.endsWith('B') && upper !== 'B') return upper === 'CB' ? 'B' : upper === 'DB' ? 'DB' : upper === 'EB' ? 'EB' : upper === 'GB' ? 'GB' : upper === 'AB' ? 'AB' : upper === 'BB' ? 'BB' : upper;
+  }
+  return upper;
+}
+
+export function parseChordSymbol(chordStr: string): ParsedChord {
+  const trimmed = chordStr.trim();
+  const match = trimmed.match(/^([A-Ga-g][#b]?)(.*)$/);
+  if (!match) return { root: 'C', quality: '', qualityCode: '', slashBass: null, intervals: [0, 4, 7] };
+
+  const root = canonicalNote(match[1]);
+  const remainder = match[2].trim();
+  const slashParts = remainder.split('/');
+  const rawQuality = (slashParts[0] ?? '').trim();
+  const slashBass = slashParts.length > 1 && slashParts[1]
+    ? canonicalNote(slashParts[1].trim().match(/^([A-Ga-g][#b]?)/)?.[1] ?? slashParts[1].trim())
+    : null;
+  const qualityKey = rawQuality.toLowerCase();
+
+  let matched = CHORD_QUALITIES.find(item => item.spellings.some(spelling => spelling.toLowerCase() === qualityKey));
+  matched ??= CHORD_QUALITIES[CHORD_QUALITIES.length - 1];
+  return { root, quality: rawQuality, qualityCode: matched.code, slashBass, intervals: matched.intervals };
 }
 
 export function getArpeggioNote(midiNotes: number[], pattern: string, step: number): number {
   const sorted = [...midiNotes].sort((a, b) => a - b);
   if (sorted.length === 0) return 60;
-
   switch (pattern) {
-    case 'up':
-      return sorted[step % sorted.length];
-    case 'down':
-      return sorted[sorted.length - 1 - (step % sorted.length)];
+    case 'up': return sorted[step % sorted.length];
+    case 'down': return sorted[sorted.length - 1 - (step % sorted.length)];
     case 'updown': {
       if (sorted.length <= 1) return sorted[0];
       const cycle = (sorted.length - 1) * 2;
@@ -49,21 +84,81 @@ export function getArpeggioNote(midiNotes: number[], pattern: string, step: numb
       if (index >= sorted.length) index = cycle - index;
       return sorted[index];
     }
-    case 'random':
-      return sorted[Math.floor(Math.random() * sorted.length)];
+    case 'random': return sorted[Math.floor(Math.random() * sorted.length)];
     case 'fingerpick': {
       const patternMap = [0, 2, 1, 2, 0, 1, 3 % sorted.length, 2];
       return sorted[patternMap[step % patternMap.length] % sorted.length];
     }
-    default:
-      return sorted[step % sorted.length];
+    default: return sorted[step % sorted.length];
   }
+}
+
+export function parseChord(chordStr: string, omitRootForFlatNinth = false): number[] {
+  const parsed = parseChordSymbol(chordStr);
+  const baseSemitone = NOTE_TO_SEMITONE[parsed.root] ?? 0;
+  let baseMidi = 60 + baseSemitone;
+  if (baseMidi < 53) baseMidi += 12;
+  let notes = parsed.intervals.map(interval => baseMidi + interval);
+  if (omitRootForFlatNinth && parsed.qualityCode === '7b9') notes = notes.slice(1);
+
+  if (parsed.slashBass) {
+    const bassMidi = 48 + (NOTE_TO_SEMITONE[parsed.slashBass] ?? 0);
+    notes = [bassMidi, ...notes];
+  }
+  return notes;
+}
+
+export function transposeChord(chordStr: string, semitones: number): string {
+  const parsed = parseChordSymbol(chordStr);
+  const transposeNote = (note: string): string => {
+    const from = NOTE_TO_SEMITONE[note] ?? 0;
+    const to = ((from + semitones) % 12 + 12) % 12;
+    return note.includes('B') && note !== 'B' ? FLAT_NOTES[to] : SHARP_NOTES[to];
+  };
+  return `${transposeNote(parsed.root)}${parsed.quality}${parsed.slashBass ? '/' + transposeNote(parsed.slashBass) : ''}`;
+}
+
+export function transposeChordSymbol(chordStr: string, semitones: number): string {
+  return transposeChord(chordStr, semitones);
 }
 
 export function parseMeasures(progression: string): Measure[] {
   return progression.split('|').map(value => value.trim()).filter(Boolean).map(value => ({
     chords: value.split(/\s+/).filter(Boolean)
   }));
+}
+
+export function midiNoteName(midi: number, preferFlat = false, unicode = false): string {
+  const semitone = ((midi % 12) + 12) % 12;
+  if (preferFlat) {
+    const flats = unicode
+      ? ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
+      : ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    return flats[semitone];
+  }
+  const sharps = unicode
+    ? ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+    : SHARP_NOTES;
+  return sharps[semitone];
+}
+
+export function midiNoteNames(midiNotes: number[], preferFlat?: boolean, unicode?: boolean): string[];
+export function midiNoteNames(noteName: string): number[];
+export function midiNoteNames(input: number[] | string, preferFlat = false, unicode = false): string[] | number[] {
+  if (Array.isArray(input)) {
+    return [...new Set(input.map(midi => midiNoteName(midi, preferFlat, unicode)))];
+  }
+  const semitone = NOTE_TO_SEMITONE[input.trim().toUpperCase()] ?? 0;
+  return [60 + semitone];
+}
+
+export function chordUsesFlats(chordSymbol: string): boolean {
+  const parsed = parseChordSymbol(chordSymbol);
+  const rootUsesFlat = /b/i.test(parsed.root) && parsed.root.toUpperCase() !== 'B';
+  const slashUsesFlat = parsed.slashBass
+    ? parsed.slashBass.includes('B') && parsed.slashBass !== 'B'
+    : false;
+  return rootUsesFlat || slashUsesFlat;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -100,6 +195,10 @@ export class StudioStateService implements OnDestroy {
   ];
 
   parsedMeasures = computed(() => parseMeasures(this.chordProgressionStr()));
+  parsedChordSymbols = computed(() => {
+    const symbols = this.parsedMeasures().flatMap(measure => measure.chords);
+    return [...new Set(symbols)].map(symbol => ({ symbol, parsed: parseChordSymbol(symbol) }));
+  });
   meterStepCount = computed(() => this.timeSignature() === '12/8' ? 12 : 16);
   activeChordDisplay = computed(() => {
     if (!this.isPlaying()) return 'Pronto';
@@ -116,6 +215,24 @@ export class StudioStateService implements OnDestroy {
     const ticksPerMeasure = this.timeSignature() === '12/8' ? 24 : 16;
     const ticksPerStep = ticksPerMeasure / this.meterStepCount();
     return Math.floor(this.currentStep() / ticksPerStep) % this.meterStepCount();
+  });
+  currentChordVoicingNames = computed(() => {
+    const measures = this.parsedMeasures();
+    if (!measures.length) return [];
+    const measureIndex = this.isPlaying()
+      ? this.currentMeasureIndex() % measures.length
+      : 0;
+    const measure = measures[measureIndex];
+    if (!measure.chords.length) return [];
+    const chordIndex = this.isPlaying()
+      ? this.currentChordInMeasureIndex() % measure.chords.length
+      : 0;
+    const chordSymbol = measure.chords[chordIndex];
+    const preferFlat = chordUsesFlats(chordSymbol);
+    const notes = this.isPlaying() && this.activeMidiNotes().length
+      ? this.activeMidiNotes()
+      : parseChord(chordSymbol, this.simplifiedJazzVoicing());
+    return midiNoteNames(notes, preferFlat, true);
   });
 
   private audioCtx: AudioContext | null = null;
@@ -235,10 +352,7 @@ export class StudioStateService implements OnDestroy {
     } else if (isSynthTick) {
       let chordStartPosition = 0;
       for (let position = 0; position <= synthPosition; position++) {
-        if (Math.floor(position * chords.length / synthPositions) === chordIndex) {
-          chordStartPosition = position;
-          break;
-        }
+        if (Math.floor(position * chords.length / synthPositions) === chordIndex) { chordStartPosition = position; break; }
       }
       const stepInsideChord = synthPosition - chordStartPosition;
       const noteToPlay = getArpeggioNote(midiNotes, style, stepInsideChord);

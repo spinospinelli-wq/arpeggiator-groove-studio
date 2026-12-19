@@ -130,6 +130,16 @@ Add support for iReal-compatible songs:
 
 Because iReal formats are not fully standardized, isolate parsing/export code in dedicated pure TypeScript modules and test it with several fixtures. Do not contact external services or require an API key.
 
+## Possible future phase — Bass-clef chord voicing notation
+
+Add an optional musical staff visualization for the current chord using standard bass-clef notation:
+- render the resolved voicing as notes on a bass clef, while retaining the note-name synopsis;
+- show the slash-bass note and upper chord tones with their correct relative octaves;
+- support accidentals, clef staff lines, and a compact smartphone layout;
+- keep the text/name display available as an accessible fallback;
+- use no heavy notation library unless it is necessary and justified; pure SVG rendering is preferred;
+- add tests for pitch-to-staff-position mapping, octave spelling, accidentals, and slash-bass notes.
+
 ## Delivery rules
 
 - Start with the smallest useful increment in each phase.
