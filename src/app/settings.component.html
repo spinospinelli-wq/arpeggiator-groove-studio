@@ -1,0 +1,14 @@
+<section class="view-card">
+  <p class="eyebrow">Impostazioni</p><h2>Tempo e riproduzione</h2>
+  <label>Sustain: {{ studio.gateLength() }}%
+    <input type="range" min="10" max="100" [value]="studio.gateLength()" (input)="studio.gateLength.set(+$any($event.target).value)" />
+  </label>
+  <label>Stile di esecuzione
+    <select [value]="studio.playbackStyle()" (change)="studio.playbackStyle.set($any($event.target).value)">
+      <option value="up">Arpeggio ascendente</option><option value="down">Arpeggio discendente</option><option value="updown">Saliscendi</option><option value="random">Casuale</option><option value="block">Accordi continui</option><option value="fingerpick">Fingerpicked</option>
+    </select>
+  </label>
+  <label>Suddivisione
+    <select [value]="studio.subdivision()" (change)="studio.subdivision.set(+$any($event.target).value)"><option [value]="8">Crome</option><option [value]="16">Semicrome</option></select>
+  </label>
+</section>

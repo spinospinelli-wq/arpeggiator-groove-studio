@@ -1,0 +1,22 @@
+<section class="view-card">
+  <div class="view-heading"><div><p class="eyebrow">Groove</p><h2>Drum sequencer</h2></div>
+    <button type="button" (click)="studio.toggleDrums()">{{ studio.drumsEnabled() ? 'Batteria attiva' : 'Batteria disattivata' }}</button>
+  </div>
+  <div class="meter-switch" role="group" aria-label="Metro">
+    <button type="button" [class.selected]="studio.timeSignature() === '4/4'" (click)="studio.setTimeSignature('4/4')">4/4</button>
+    <button type="button" [class.selected]="studio.timeSignature() === '12/8'" (click)="studio.setTimeSignature('12/8')">12/8</button>
+  </div>
+  <div class="drum-grid">
+    @for (track of studio.drumTracks(); track track.id) {
+      <div class="drum-row"><span>{{ track.name }}</span>
+        <div class="steps" [style.grid-template-columns]="'repeat(' + studio.meterStepCount() + ', minmax(24px, 1fr))'">
+          @for (active of track.steps; track $index) {
+            <button type="button" [class.on]="active" [class.beat-start]="studio.isMainBeatStep($index)" [class.current]="studio.isPlaying() && studio.currentDrumStep() === $index" [attr.aria-label]="track.name + ' step ' + ($index + 1)" (click)="studio.toggleDrumStep(track.id, $index)"></button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  <button type="button" class="secondary" (click)="studio.clearDrums()">Reset beat</button>
+  <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" />
+</section>

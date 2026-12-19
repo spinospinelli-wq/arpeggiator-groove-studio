@@ -1,0 +1,30 @@
+<section class="view-card">
+  <div class="view-heading"><div><p class="eyebrow">Progressione</p><h2>Canzone</h2></div></div>
+  <label for="chord-input">Sequenza accordi <span>(battute separate da |)</span></label>
+  <input id="chord-input" class="text-input" [value]="studio.chordProgressionStr()" (input)="studio.setChordProgression($any($event.target).value)" placeholder="es. C | Am | F | G" />
+  <div class="preset-row">
+    @for (preset of studio.presets; track preset.label) {
+      <button type="button" (click)="studio.setChordProgression(preset.code)">{{ preset.label }}</button>
+    }
+  </div>
+  <div class="measure-grid">
+    @for (measure of studio.parsedMeasures(); track $index) {
+      <article
+        class="measure"
+        [attr.data-measure-index]="$index"
+        [class.active]="studio.isPlaying() && studio.currentMeasureIndex() % studio.parsedMeasures().length === $index"
+      >
+        <span>Battuta {{ $index + 1 }}</span>
+        <div>
+          @for (chord of measure.chords; track chordIdx; let chordIdx = $index) {
+            <strong
+              class="chord"
+              [attr.data-chord-index]="chordIdx"
+              [class.current]="studio.isPlaying() && studio.currentMeasureIndex() % studio.parsedMeasures().length === $index && studio.currentChordInMeasureIndex() === chordIdx"
+            >{{ chord }}</strong>
+          }
+        </div>
+      </article>
+    }
+  </div>
+</section>

@@ -7,7 +7,8 @@ After completing each phase:
 - list changed files;
 - add or update automated tests;
 - run the relevant tests and production build;
-- stop and report the next phase rather than continuing automatically.
+- ask for confirmation and request manual testing of the completed work;
+- stop and wait for your confirmation before implementing or reporting the next phase.
 
 Use the Angular 22 architecture already present in the workspace. Prefer explicit TypeScript data models and pure helper functions for parsing, notation, and musical calculations. Keep UI components responsive and usable on a smartphone.
 
