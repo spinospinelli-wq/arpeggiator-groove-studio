@@ -24,6 +24,10 @@ const CHORD_INTERVALS: Record<string, number[]> = {
   '-': [0, 3, 7],
   '7': [0, 4, 7, 10],     // Dominant 7th
   'dom7': [0, 4, 7, 10],
+  '7b9': [0, 4, 7, 10, 13], // Dominant 7th flat 9
+  '7♭9': [0, 4, 7, 10, 13],
+  'dom7b9': [0, 4, 7, 10, 13],
+  'dom7♭9': [0, 4, 7, 10, 13],
   'maj7': [0, 4, 7, 11],  // Major 7th
   'm7': [0, 3, 7, 10],    // Minor 7th
   'min7': [0, 3, 7, 10],
@@ -36,7 +40,7 @@ const CHORD_INTERVALS: Record<string, number[]> = {
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-function parseChord(chordStr: string): number[] {
+function parseChord(chordStr: string, omitRootForFlatNinth = false): number[] {
   if (!chordStr) return [60, 64, 67];
   const cleaned = chordStr.trim();
   const match = cleaned.match(/^([A-Ga-g][#b]?)(.*)$/);
@@ -47,11 +51,13 @@ function parseChord(chordStr: string): number[] {
 
   const baseSemitone = NOTE_TO_SEMITONE[rootName] !== undefined ? NOTE_TO_SEMITONE[rootName] : 0;
   const intervals = CHORD_INTERVALS[quality] !== undefined ? CHORD_INTERVALS[quality] : [0, 4, 7];
+  const isDominantFlatNinth = ['7b9', '7♭9', 'dom7b9', 'dom7♭9'].includes(quality);
 
   let baseMidi = 60 + baseSemitone;
   if (baseMidi < 53) baseMidi += 12;
 
-  return intervals.map(interval => baseMidi + interval);
+  const notes = intervals.map(interval => baseMidi + interval);
+  return omitRootForFlatNinth && isDominantFlatNinth ? notes.slice(1) : notes;
 }
 
 function midiToNoteName(midi: number): string {
@@ -163,7 +169,7 @@ interface DrumTrack {
               [value]="chordProgressionStr()"
               (input)="onChordInput($event)"
               class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-lg font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 transition shadow-inner"
-              placeholder="es. F | Bb C | F | Eb7 Dm Gm C7"
+              placeholder="es. F | Bb C | F | Eb7 Dm Gm C7b9 D7b9"
             />
             <p class="text-xs text-slate-400 mt-2">
               Usa <code class="text-cyan-400 bg-slate-950 px-1 py-0.5 rounded border border-slate-800">|</code> per separare le battute. All'interno di una battuta: 1 accordo = 4/4, 2 accordi (es. <code class="text-cyan-400">Bb C</code>) = 2/4 ciascuno, 4 accordi = 1/4 ciascuno.
@@ -348,6 +354,19 @@ interface DrumTrack {
                 </select>
               </div>
 
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  [checked]="simplifiedJazzVoicing()"
+                  (change)="onSimplifiedJazzVoicingChange($event)"
+                  class="mt-0.5 accent-cyan-400"
+                />
+                <span>
+                  <span class="block font-medium text-slate-200">Voicing Jazz Semplificato</span>
+                  <span class="block text-xs text-slate-500 mt-1">Omette la fondamentale negli accordi 7♭9 senza cambiare lo stile di esecuzione.</span>
+                </span>
+              </label>
+
               <div>
                 <label class="text-sm text-slate-400 block mb-2">Forma d'Onda Synth</label>
                 <select
@@ -477,6 +496,7 @@ export class App implements OnDestroy {
   bpm = signal<number>(120);
   subdivision = signal<number>(8);
   playbackStyle = signal<string>('up');
+  simplifiedJazzVoicing = signal<boolean>(false);
   waveform = signal<OscillatorType>('sawtooth');
   filterCutoff = signal<number>(2500);
   gateLength = signal<number>(80);
@@ -591,6 +611,10 @@ export class App implements OnDestroy {
   onPlaybackStyleChange(e: Event): void {
     const val = (e.target as HTMLSelectElement).value;
     this.playbackStyle.set(val);
+  }
+
+  onSimplifiedJazzVoicingChange(e: Event): void {
+    this.simplifiedJazzVoicing.set((e.target as HTMLInputElement).checked);
   }
 
   onWaveformChange(e: Event): void {
@@ -904,7 +928,7 @@ export class App implements OnDestroy {
     const gate = this.gateLength();
 
     const currentChordStr = chords[chordSubIndex];
-    const midiNotes = parseChord(currentChordStr);
+    const midiNotes = parseChord(currentChordStr, this.simplifiedJazzVoicing());
     this.activeMidiNotes.set(midiNotes);
 
     const drumStep16 = step16;
