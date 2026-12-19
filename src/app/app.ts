@@ -165,7 +165,7 @@ interface Measure {
               placeholder="es. F | Bb C | F | Eb7 Dm Gm C7b9 D7b9"
             />
             <p class="text-xs text-slate-400 mt-2">
-              Usa <code class="text-cyan-400 bg-slate-950 px-1 py-0.5 rounded border border-slate-800">|</code> per separare le battute. All'interno di una battuta da 4/4: 1 accordo = 4/4, 2 accordi (es. <code class="text-cyan-400">Bb C</code>) = 2/4 ciascuno, 4 accordi = 1/4 ciascuno. In generale, gli accordi nella stessa battuta dividono i 4/4 in parti uguali.
+              Usa <code class="text-cyan-400 bg-slate-950 px-1 py-0.5 rounded border border-slate-800">|</code> per separare le battute. Gli accordi nella stessa battuta dividono la battuta corrente ({{ timeSignature() }}) in parti uguali.
             </p>
 
             <!-- Active Progression Cards grouped by Measure -->
@@ -200,10 +200,22 @@ interface Measure {
                 <svg class="w-4 h-4 text-emerald-400 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2V7h4V3h-6z" />
                 </svg>
-                Drum Machine (16-Step Beat)
+                Drum Machine ({{ meterStepCount() }}-Step {{ timeSignature() }} Beat)
               </h2>
 
               <div class="flex items-center gap-3">
+                <div class="flex rounded-lg border border-slate-700 p-0.5" role="group" aria-label="Time signature">
+                  <button
+                    (click)="setTimeSignature('4/4')"
+                    [attr.aria-pressed]="timeSignature() === '4/4'"
+                    [class]="timeSignature() === '4/4' ? 'text-xs px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300' : 'text-xs px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200'"
+                  >4/4</button>
+                  <button
+                    (click)="setTimeSignature('12/8')"
+                    [attr.aria-pressed]="timeSignature() === '12/8'"
+                    [class]="timeSignature() === '12/8' ? 'text-xs px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300' : 'text-xs px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200'"
+                  >12/8</button>
+                </div>
                 <button
                   (click)="toggleDrums()"
                   [class]="drumsEnabled()
@@ -227,7 +239,7 @@ interface Measure {
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                   <span class="w-28 text-xs font-mono font-medium text-slate-400 shrink-0">{{ track.name }}</span>
                   
-                  <div class="grid grid-cols-16 gap-1 flex-grow bg-slate-950 p-1.5 rounded-xl border border-slate-800/80">
+                  <div class="grid gap-1 flex-grow bg-slate-950 p-1.5 rounded-xl border border-slate-800/80" [style.grid-template-columns]="'repeat(' + meterStepCount() + ', minmax(0, 1fr))'">
                     @for (stepState of track.steps; track $index) {
                       <button
                         (click)="toggleDrumStep(track.id, $index)"
@@ -261,7 +273,7 @@ interface Measure {
 
               <div>
                 <div class="flex justify-between text-sm mb-2">
-                  <span class="text-slate-400">Velocità (BPM)</span>
+                  <span class="text-slate-400">Velocità (BPM • {{ timeSignature() === '12/8' ? 'semiminima puntata' : 'semiminima' }})</span>
                   <span class="font-mono font-bold text-cyan-400">{{ bpm() }}</span>
                 </div>
                 <input
@@ -272,28 +284,6 @@ interface Measure {
                   (input)="onBpmInput($event)"
                   class="w-full h-2 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-cyan-400"
                 />
-              </div>
-
-              <div>
-                <label class="text-sm text-slate-400 block mb-2">Suddivisione Nota</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <button
-                    (click)="subdivision.set(8)"
-                    [class]="subdivision() === 8 
-                      ? 'py-2 px-3 rounded-xl border text-sm font-medium transition border-cyan-400 bg-cyan-500/10 text-cyan-300 cursor-pointer' 
-                      : 'py-2 px-3 rounded-xl border text-sm font-medium transition border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 cursor-pointer'"
-                  >
-                    8th (Crome)
-                  </button>
-                  <button
-                    (click)="subdivision.set(16)"
-                    [class]="subdivision() === 16 
-                      ? 'py-2 px-3 rounded-xl border text-sm font-medium transition border-cyan-400 bg-cyan-500/10 text-cyan-300 cursor-pointer' 
-                      : 'py-2 px-3 rounded-xl border text-sm font-medium transition border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 cursor-pointer'"
-                  >
-                    16th (Semicrome)
-                  </button>
-                </div>
               </div>
 
               <div>
@@ -335,6 +325,28 @@ interface Measure {
                   <option value="random">Arpeggio Casuale (Random)</option>
                   <option value="fingerpick">Arpeggio Fingerpicked</option>
                 </select>
+              </div>
+
+              <div>
+                <label class="text-sm text-slate-400 block mb-2">Suddivisione Nota</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    (click)="subdivision.set(8)"
+                    [class]="subdivision() === 8
+                      ? 'py-2 px-3 rounded-xl border text-sm font-medium transition border-cyan-400 bg-cyan-500/10 text-cyan-300 cursor-pointer'
+                      : 'py-2 px-3 rounded-xl border text-sm font-medium transition border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 cursor-pointer'"
+                  >
+                    8th (Crome)
+                  </button>
+                  <button
+                    (click)="subdivision.set(16)"
+                    [class]="subdivision() === 16
+                      ? 'py-2 px-3 rounded-xl border text-sm font-medium transition border-cyan-400 bg-cyan-500/10 text-cyan-300 cursor-pointer'
+                      : 'py-2 px-3 rounded-xl border text-sm font-medium transition border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 cursor-pointer'"
+                  >
+                    16th (Semicrome)
+                  </button>
+                </div>
               </div>
 
               <label class="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm text-slate-300 cursor-pointer">
@@ -414,10 +426,17 @@ interface Measure {
               <!-- Mini Visual Keyboard -->
               <div class="space-y-2">
                 <span class="text-[10px] text-slate-500 uppercase tracking-widest block">Tastiera Pitch</span>
-                <div class="flex h-16 bg-slate-950 rounded-xl p-1.5 border border-slate-800 justify-between items-end gap-1">
-                  @for (midi of keyboardKeys; track midi) {
+                <div class="relative flex h-16 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+                  @for (midi of keyboardWhiteKeys(); track midi) {
                     <div
                       [class]="getKeyboardKeyClass(midi)"
+                      [title]="formatMidi(midi)"
+                    ></div>
+                  }
+                  @for (midi of keyboardBlackKeys(); track midi) {
+                    <div
+                      [class]="getKeyboardKeyClass(midi)"
+                      [style.left]="getKeyboardBlackKeyLeft(midi)"
                       [title]="formatMidi(midi)"
                     ></div>
                   }
@@ -477,6 +496,7 @@ export class App implements OnDestroy {
   // App Signals (State)
   chordProgressionStr = signal<string>('F | Bb | F | Eb7');
   bpm = signal<number>(120);
+  timeSignature = signal<'4/4' | '12/8'>('4/4');
   subdivision = signal<number>(8);
   playbackStyle = signal<string>('up');
   simplifiedJazzVoicing = signal<boolean>(false);
@@ -510,8 +530,15 @@ export class App implements OnDestroy {
     { label: 'Quick Turnaround', code: 'C Am | F G | C Am | F G7' }
   ];
 
-  // 2 Octaves keyboard keys array (MIDI 48 to 71)
-  keyboardKeys: number[] = Array.from({ length: 24 }, (_, i) => 48 + i);
+  // Two-octave C-to-C keyboard range, shifted to include every note in the active chord.
+  keyboardKeys = computed(() => {
+    const notes = this.activeMidiNotes();
+    const lowestNote = notes.length > 0 ? Math.min(...notes) : 48;
+    const startMidi = Math.max(0, Math.floor(lowestNote / 12) * 12);
+    return Array.from({ length: 25 }, (_, index) => startMidi + index);
+  });
+  keyboardWhiteKeys = computed(() => this.keyboardKeys().filter(midi => !this.isBlackKey(midi)));
+  keyboardBlackKeys = computed(() => this.keyboardKeys().filter(midi => this.isBlackKey(midi)));
 
   // Audio Context & Timer
   private audioCtx: AudioContext | null = null;
@@ -528,6 +555,8 @@ export class App implements OnDestroy {
       }));
   });
 
+  meterStepCount = computed(() => this.timeSignature() === '12/8' ? 12 : 16);
+
   activeChordDisplay = computed(() => {
     if (!this.isPlaying()) return 'Pronto';
     const measures = this.parsedMeasuresList();
@@ -543,10 +572,10 @@ export class App implements OnDestroy {
     effect(() => {
       const isPlaying = this.isPlaying();
       const bpm = this.bpm();
-      const sub = this.subdivision();
+      const timeSignature = this.timeSignature();
 
       if (isPlaying && this.timerId !== null) {
-        this.resetTimer(bpm, sub);
+        this.resetTimer(bpm, timeSignature);
       }
     });
   }
@@ -619,8 +648,23 @@ export class App implements OnDestroy {
 
   clearDrums(): void {
     this.drumTracks.update(tracks => {
-      return tracks.map(t => ({ ...t, steps: new Array(16).fill(false) }));
+      return tracks.map(t => ({ ...t, steps: new Array(this.meterStepCount()).fill(false) }));
     });
+  }
+
+  setTimeSignature(timeSignature: '4/4' | '12/8'): void {
+    if (this.timeSignature() === timeSignature) return;
+    const oldStepCount = this.meterStepCount();
+    const newStepCount = timeSignature === '12/8' ? 12 : 16;
+    this.drumTracks.update(tracks => tracks.map(track => {
+      const steps = new Array(newStepCount).fill(false);
+      track.steps.forEach((active, index) => {
+        if (active) steps[Math.round(index * newStepCount / oldStepCount) % newStepCount] = true;
+      });
+      return { ...track, steps };
+    }));
+    this.timeSignature.set(timeSignature);
+    this.currentStep.set(0);
   }
 
   getDrumVolume(trackId: DrumType): number {
@@ -637,11 +681,9 @@ export class App implements OnDestroy {
   getDrumStepClass(trackId: DrumType, stepIndex: number): string {
     const track = this.drumTracks().find(t => t.id === trackId);
     const active = track ? track.steps[stepIndex] : false;
-    const sub = this.subdivision();
-    const barPosition = sub === 16
-      ? this.currentStep() % 16
-      : (this.currentStep() % 8) * 2;
-    const isCurrentStep = this.isPlaying() && barPosition === stepIndex;
+    const ticksPerDrumStep = this.getTicksPerDrumStep();
+    const drumStep = Math.floor(this.currentStep() / ticksPerDrumStep) % this.meterStepCount();
+    const isCurrentStep = this.isPlaying() && drumStep === stepIndex;
 
     let activeColorClass = 'bg-emerald-500 shadow-md shadow-emerald-500/40';
     if (trackId === 'kick') activeColorClass = 'bg-rose-500 shadow-md shadow-rose-500/40';
@@ -660,25 +702,42 @@ export class App implements OnDestroy {
     return 'h-7 rounded transition-all bg-slate-900 border border-slate-800 hover:border-slate-700';
   }
 
-  // Keyboard helper
+  // Keyboard helpers
+  private isBlackKey(midi: number): boolean {
+    return [1, 3, 6, 8, 10].includes(midi % 12);
+  }
+
+  getKeyboardBlackKeyLeft(midi: number): string {
+    const whiteKeys = this.keyboardWhiteKeys();
+    const whiteKeysBefore = whiteKeys.filter(key => key < midi).length;
+    return `${(whiteKeysBefore / whiteKeys.length) * 100}%`;
+  }
+
   getKeyboardKeyClass(midi: number): string {
     const activeNotes = this.activeMidiNotes();
     const isNoteInChord = activeNotes.includes(midi);
     const highlighted = this.highlightedNote();
     const isBlock = this.playbackStyle() === 'block';
     const isCurrentActive = highlighted === midi || (isBlock && isNoteInChord);
-    const isSharp = [1, 3, 6, 8, 10].includes(midi % 12);
+    const isBlack = this.isBlackKey(midi);
+
+    if (isBlack) {
+      if (isCurrentActive) {
+        return 'absolute top-0 z-20 h-2/3 w-[4.2%] -translate-x-1/2 rounded-b border border-cyan-200 bg-cyan-400 shadow-lg shadow-cyan-400/50';
+      }
+      if (isNoteInChord) {
+        return 'absolute top-0 z-20 h-2/3 w-[4.2%] -translate-x-1/2 rounded-b border border-indigo-300 bg-indigo-500';
+      }
+      return 'absolute top-0 z-20 h-2/3 w-[4.2%] -translate-x-1/2 rounded-b border border-slate-950 bg-slate-800';
+    }
 
     if (isCurrentActive) {
-      return 'flex-1 h-full rounded-sm transition-all bg-cyan-400 shadow-lg shadow-cyan-400/50 scale-y-105';
+      return 'relative z-0 flex-1 h-full border-r border-cyan-200 bg-cyan-400 shadow-inner';
     }
     if (isNoteInChord) {
-      return 'flex-1 h-full rounded-sm transition-all bg-indigo-500/50 border border-indigo-400';
+      return 'relative z-0 flex-1 h-full border-r border-indigo-200 bg-indigo-300';
     }
-    if (isSharp) {
-      return 'flex-1 h-2/3 rounded-sm transition-all bg-slate-800';
-    }
-    return 'flex-1 h-full rounded-sm transition-all bg-slate-700';
+    return 'relative z-0 flex-1 h-full border-r border-slate-300 bg-slate-100';
   }
 
   // Audio Context initialization
@@ -895,6 +954,23 @@ export class App implements OnDestroy {
     }
   }
 
+  private getTicksPerMeasure(timeSignature = this.timeSignature()): number {
+    return timeSignature === '12/8' ? 24 : 16;
+  }
+
+  private getTicksPerDrumStep(): number {
+    return this.getTicksPerMeasure() / this.meterStepCount();
+  }
+
+  private getTickIntervalMs(bpm = this.bpm(), timeSignature = this.timeSignature()): number {
+    const subdivisionsPerBeat = timeSignature === '12/8' ? 6 : 4;
+    return (60000 / bpm) / subdivisionsPerBeat;
+  }
+
+  private getSynthTickStride(subdivision = this.subdivision()): number {
+    return subdivision === 8 ? 2 : 1;
+  }
+
   // Sequencer tick logic
   private tick(): void {
     const rawMeasures = this.parsedMeasuresList();
@@ -905,20 +981,21 @@ export class App implements OnDestroy {
     const chords = currentMeasure.chords.length > 0 ? currentMeasure.chords : ['C'];
     const numChords = chords.length;
 
-    const sub = this.subdivision();
-    const bpm = this.bpm();
     const gate = this.gateLength();
-    const positionStep = sub === 16 ? 1 : 2;
-    const totalStepsInMeasure = sub === 16 ? 16 : 8;
+    const drumStepCount = this.meterStepCount();
+    const ticksPerDrumStep = this.getTicksPerDrumStep();
+    const totalStepsInMeasure = this.getTicksPerMeasure();
+    const synthTickStride = this.getSynthTickStride();
     const barStep = this.currentStep() % totalStepsInMeasure;
-    const barPosition16 = barStep * positionStep;
-
-    const drumPatternStep = barPosition16;
+    const drumPatternStep = Math.floor(barStep / ticksPerDrumStep);
+    const synthPosition = Math.floor(barStep / synthTickStride);
+    const synthPositionsPerMeasure = totalStepsInMeasure / synthTickStride;
+    const isSynthTick = barStep % synthTickStride === 0;
 
     const getChordIndexAt = (position: number): number =>
-      Math.min(numChords - 1, Math.floor(position * numChords / 16));
+      Math.min(numChords - 1, Math.floor(position * numChords / synthPositionsPerMeasure));
 
-    const chordSubIndex = getChordIndexAt(barPosition16);
+    const chordSubIndex = getChordIndexAt(synthPosition);
     this.currentChordInMeasureIndex.set(chordSubIndex);
 
     const style = this.playbackStyle();
@@ -926,34 +1003,45 @@ export class App implements OnDestroy {
     const midiNotes = parseChord(currentChordStr, this.simplifiedJazzVoicing());
     this.activeMidiNotes.set(midiNotes);
 
-    this.drumTracks().forEach(track => {
-      if (track.steps[drumPatternStep]) {
-        this.playDrumSound(track.id);
-      }
-    });
+    if (barStep % ticksPerDrumStep === 0) {
+      this.drumTracks().forEach(track => {
+        if (track.steps[drumPatternStep]) {
+          this.playDrumSound(track.id);
+        }
+      });
+    }
 
     const isBlock = style === 'block';
-    const stepDurationMs = (60000 / bpm) / (this.subdivision() === 16 ? 4 : 2);
-    const playDurationMs = stepDurationMs * (gate / 100);
+    const stepDurationMs = this.getTickIntervalMs();
+    const playDurationMs = stepDurationMs * synthTickStride * (gate / 100);
 
     let chordStartPosition = 0;
-    for (let position = 0; position <= barPosition16; position += positionStep) {
+    for (let position = 0; position <= synthPosition; position++) {
       if (getChordIndexAt(position) === chordSubIndex) {
         chordStartPosition = position;
         break;
       }
     }
-    const stepInsideChord = (barPosition16 - chordStartPosition) / positionStep;
+    const chordStartTick = chordStartPosition * synthTickStride;
+    const stepInsideChord = barStep - chordStartTick;
 
     if (isBlock) {
-      if (stepInsideChord === 0) {
-        const ticksPerChord = totalStepsInMeasure / numChords;
+      if (isSynthTick && stepInsideChord === 0) {
+        let chordEndPosition = synthPositionsPerMeasure;
+        for (let position = chordStartPosition + 1; position < synthPositionsPerMeasure; position++) {
+          if (getChordIndexAt(position) !== chordSubIndex) {
+            chordEndPosition = position;
+            break;
+          }
+        }
+        const ticksPerChord = (chordEndPosition - chordStartPosition) * synthTickStride;
         const fullChordDurationMs = stepDurationMs * ticksPerChord * (gate / 100);
         this.playSound(midiNotes, true, fullChordDurationMs);
         this.highlightedNote.set(null);
       }
-    } else {
-      const noteToPlay = this.getArpeggioNote(midiNotes, style, Math.floor(stepInsideChord));
+    } else if (isSynthTick) {
+      const synthStepInsideChord = Math.floor(stepInsideChord / synthTickStride);
+      const noteToPlay = this.getArpeggioNote(midiNotes, style, synthStepInsideChord);
       this.highlightedNote.set(noteToPlay);
       this.playSound(noteToPlay, false, playDurationMs);
     }
@@ -986,7 +1074,7 @@ export class App implements OnDestroy {
     this.currentMeasureIndex.set(0);
     this.currentChordInMeasureIndex.set(0);
 
-    const intervalMs = (60000 / this.bpm()) / (this.subdivision() === 16 ? 4 : 2);
+    const intervalMs = this.getTickIntervalMs();
 
     this.tick();
     this.timerId = window.setInterval(() => this.tick(), intervalMs);
@@ -1001,11 +1089,11 @@ export class App implements OnDestroy {
     this.highlightedNote.set(null);
   }
 
-  private resetTimer(bpm: number, subdivision: number): void {
+  private resetTimer(bpm: number, timeSignature: '4/4' | '12/8'): void {
     if (this.timerId !== null) {
       clearInterval(this.timerId);
     }
-    const intervalMs = (60000 / bpm) / (subdivision === 16 ? 4 : 2);
+    const intervalMs = this.getTickIntervalMs(bpm, timeSignature);
     this.timerId = window.setInterval(() => this.tick(), intervalMs);
   }
 }
