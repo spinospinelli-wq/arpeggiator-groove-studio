@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, signal } from '@angular/core';
+import { DrumMixerComponent, DrumTrack, DrumType, DrumVolumeChange } from './drum-mixer.component';
 
 // --- CHORD DICTIONARY & PARSER LOGIC ---
 const NOTE_TO_SEMITONE: Record<string, number> = {
@@ -76,17 +77,9 @@ interface Measure {
   chords: string[];
 }
 
-// Drum Machine Types
-type DrumType = 'kick' | 'snare' | 'hihatClosed' | 'hihatOpen';
-
-interface DrumTrack {
-  id: DrumType;
-  name: string;
-  steps: boolean[];
-}
-
 @Component({
   selector: 'app-root',
+  imports: [DrumMixerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950">
@@ -172,7 +165,7 @@ interface DrumTrack {
               placeholder="es. F | Bb C | F | Eb7 Dm Gm C7b9 D7b9"
             />
             <p class="text-xs text-slate-400 mt-2">
-              Usa <code class="text-cyan-400 bg-slate-950 px-1 py-0.5 rounded border border-slate-800">|</code> per separare le battute. All'interno di una battuta: 1 accordo = 4/4, 2 accordi (es. <code class="text-cyan-400">Bb C</code>) = 2/4 ciascuno, 4 accordi = 1/4 ciascuno.
+              Usa <code class="text-cyan-400 bg-slate-950 px-1 py-0.5 rounded border border-slate-800">|</code> per separare le battute. All'interno di una battuta da 4/4: 1 accordo = 4/4, 2 accordi (es. <code class="text-cyan-400">Bb C</code>) = 2/4 ciascuno, 4 accordi = 1/4 ciascuno. In generale, gli accordi nella stessa battuta dividono i 4/4 in parti uguali.
             </p>
 
             <!-- Active Progression Cards grouped by Measure -->
@@ -247,21 +240,11 @@ interface DrumTrack {
               }
             </div>
 
-            <!-- Volume Slider for Drums -->
-            <div class="pt-2 flex items-center justify-between text-xs text-slate-400">
-              <span class="flex items-center gap-1.5">Volume Drum Machine</span>
-              <div class="flex items-center gap-3 w-48">
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  [value]="drumVolume()"
-                  (input)="onDrumVolumeInput($event)"
-                  class="w-full h-1.5 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-emerald-400"
-                />
-                <span class="font-mono text-emerald-400 text-xs w-8 text-right">{{ drumVolume() }}%</span>
-              </div>
-            </div>
+            <!-- Drum Mixer -->
+            <app-drum-mixer
+              [tracks]="drumTracks()"
+              (volumeChange)="setDrumVolume($event)"
+            />
           </div>
 
           <!-- Controls Section -->
@@ -504,12 +487,11 @@ export class App implements OnDestroy {
 
   // Drum Machine Signals
   drumsEnabled = signal<boolean>(true);
-  drumVolume = signal<number>(85);
   drumTracks = signal<DrumTrack[]>([
-    { id: 'kick', name: 'Kick Drum', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false] },
-    { id: 'snare', name: 'Snare Drum', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false] },
-    { id: 'hihatClosed', name: 'Closed Hi-Hat', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true] },
-    { id: 'hihatOpen', name: 'Open Hi-Hat', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false] }
+    { id: 'kick', name: 'Kick Drum', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], volume: 75 },
+    { id: 'snare', name: 'Snare Drum', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], volume: 50 },
+    { id: 'hihatClosed', name: 'Closed Hi-Hat', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], volume: 45 },
+    { id: 'hihatOpen', name: 'Open Hi-Hat', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], volume: 50 }
   ]);
 
   // Playback Signals
@@ -603,11 +585,6 @@ export class App implements OnDestroy {
     this.volume.set(val);
   }
 
-  onDrumVolumeInput(e: Event): void {
-    const val = parseInt((e.target as HTMLInputElement).value, 10);
-    this.drumVolume.set(val);
-  }
-
   onPlaybackStyleChange(e: Event): void {
     const val = (e.target as HTMLSelectElement).value;
     this.playbackStyle.set(val);
@@ -646,10 +623,25 @@ export class App implements OnDestroy {
     });
   }
 
+  getDrumVolume(trackId: DrumType): number {
+    return this.drumTracks().find(track => track.id === trackId)?.volume ?? 0;
+  }
+
+  setDrumVolume(change: DrumVolumeChange): void {
+    const volume = Math.max(0, Math.min(100, change.volume));
+    this.drumTracks.update(tracks => tracks.map(track =>
+      track.id === change.id ? { ...track, volume } : track
+    ));
+  }
+
   getDrumStepClass(trackId: DrumType, stepIndex: number): string {
     const track = this.drumTracks().find(t => t.id === trackId);
     const active = track ? track.steps[stepIndex] : false;
-    const isCurrentStep = this.isPlaying() && (this.currentStep() % 16 === stepIndex);
+    const sub = this.subdivision();
+    const barPosition = sub === 16
+      ? this.currentStep() % 16
+      : (this.currentStep() % 8) * 2;
+    const isCurrentStep = this.isPlaying() && barPosition === stepIndex;
 
     let activeColorClass = 'bg-emerald-500 shadow-md shadow-emerald-500/40';
     if (trackId === 'kick') activeColorClass = 'bg-rose-500 shadow-md shadow-rose-500/40';
@@ -708,7 +700,14 @@ export class App implements OnDestroy {
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const vol = (this.drumVolume() / 100) * 0.4;
+
+    const volumes: Record<DrumType, number> = {
+      kick: (this.getDrumVolume('kick') / 100) * 0.75,
+      snare: (this.getDrumVolume('snare') / 100) * 0.5,
+      hihatClosed: (this.getDrumVolume('hihatClosed') / 100) * 0.45,
+      hihatOpen: (this.getDrumVolume('hihatOpen') / 100) * 0.5
+    };
+    const vol = volumes[type];
 
     switch (type) {
       case 'kick': {
@@ -906,52 +905,50 @@ export class App implements OnDestroy {
     const chords = currentMeasure.chords.length > 0 ? currentMeasure.chords : ['C'];
     const numChords = chords.length;
 
-    const step16 = this.currentStep() % 16;
-    
-    let chordSubIndex = 0;
-    if (numChords >= 4) {
-      chordSubIndex = Math.min(3, Math.floor(step16 / 4));
-    } else if (numChords === 3) {
-      chordSubIndex = Math.min(2, Math.floor(step16 / 5.333));
-    } else if (numChords === 2) {
-      chordSubIndex = step16 >= 8 ? 1 : 0;
-    } else {
-      chordSubIndex = 0;
-    }
-
-    chordSubIndex = Math.min(chordSubIndex, numChords - 1);
-    this.currentChordInMeasureIndex.set(chordSubIndex);
-
-    const style = this.playbackStyle();
     const sub = this.subdivision();
     const bpm = this.bpm();
     const gate = this.gateLength();
+    const positionStep = sub === 16 ? 1 : 2;
+    const totalStepsInMeasure = sub === 16 ? 16 : 8;
+    const barStep = this.currentStep() % totalStepsInMeasure;
+    const barPosition16 = barStep * positionStep;
 
+    const drumPatternStep = barPosition16;
+
+    const getChordIndexAt = (position: number): number =>
+      Math.min(numChords - 1, Math.floor(position * numChords / 16));
+
+    const chordSubIndex = getChordIndexAt(barPosition16);
+    this.currentChordInMeasureIndex.set(chordSubIndex);
+
+    const style = this.playbackStyle();
     const currentChordStr = chords[chordSubIndex];
     const midiNotes = parseChord(currentChordStr, this.simplifiedJazzVoicing());
     this.activeMidiNotes.set(midiNotes);
 
-    const drumStep16 = step16;
     this.drumTracks().forEach(track => {
-      if (track.steps[drumStep16]) {
+      if (track.steps[drumPatternStep]) {
         this.playDrumSound(track.id);
       }
     });
 
     const isBlock = style === 'block';
-    const stepDurationMs = (60000 / bpm) / (sub === 16 ? 4 : 2);
+    const stepDurationMs = (60000 / bpm) / (this.subdivision() === 16 ? 4 : 2);
     const playDurationMs = stepDurationMs * (gate / 100);
 
-    const stepsPerBeat = sub === 16 ? 4 : 2;
-    const beatsPerChord = 4 / numChords;
-    const stepsPerChord = Math.max(1, Math.floor(beatsPerChord * stepsPerBeat));
-
-    const chordStartStep = Math.floor((chordSubIndex * 16 / numChords) / (sub === 16 ? 1 : 2));
-    const stepInsideChord = step16 / (sub === 16 ? 1 : 2) - chordStartStep;
+    let chordStartPosition = 0;
+    for (let position = 0; position <= barPosition16; position += positionStep) {
+      if (getChordIndexAt(position) === chordSubIndex) {
+        chordStartPosition = position;
+        break;
+      }
+    }
+    const stepInsideChord = (barPosition16 - chordStartPosition) / positionStep;
 
     if (isBlock) {
       if (stepInsideChord === 0) {
-        const fullChordDurationMs = stepDurationMs * stepsPerChord * (gate / 100);
+        const ticksPerChord = totalStepsInMeasure / numChords;
+        const fullChordDurationMs = stepDurationMs * ticksPerChord * (gate / 100);
         this.playSound(midiNotes, true, fullChordDurationMs);
         this.highlightedNote.set(null);
       }
@@ -961,7 +958,6 @@ export class App implements OnDestroy {
       this.playSound(noteToPlay, false, playDurationMs);
     }
 
-    const totalStepsInMeasure = sub === 16 ? 16 : 8;
     let nextStep = this.currentStep() + 1;
     let nextMeasureIndex = measureIndex;
 
