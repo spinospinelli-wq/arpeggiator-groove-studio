@@ -130,6 +130,24 @@ Add support for iReal-compatible songs:
 
 Because iReal formats are not fully standardized, isolate parsing/export code in dedicated pure TypeScript modules and test it with several fixtures. Do not contact external services or require an API key.
 
+## Possible future phase — Metronome training
+
+Add practice modes that help musicians develop tempo independence:
+- **Automatic tempo changes:** gradually increase or decrease the BPM during playback by a configurable amount and interval (for example, change by a selected number of BPM every selected number of bars). Allow a target BPM, direction, and optional limit; keep the tempo change deterministic and visible.
+- **Silent/visual practice:** mute the metronome click and/or its visual beat indicator for a configurable number of bars, then restore them for a configurable number of bars. Allow the user to choose whether sound, display, or both are muted, and keep the underlying song and drum playback behavior explicit.
+- Provide clear start/stop controls, current tempo and practice-state feedback, and sensible validation for bar counts and BPM limits. Do not change the song's saved base tempo unexpectedly.
+- Respect the selected meter, including 4/4 and 12/8, and keep all audio initialization behind an explicit user action when required by browser policies.
+- Add deterministic tests for tempo-step boundaries, BPM limits, silent/visible bar intervals, and transitions when playback stops or restarts.
+
+## Possible future phase — Drum groove presets
+
+Add a selectable library of ready-to-use drum patterns, including styles such as shuffle, hard rock, straight rock, and four-on-the-floor:
+- Store presets as explicit pattern data using the existing drum track and step model; avoid embedding preset-specific playback logic.
+- Let users preview and apply a preset, then edit it in the existing sequencer. Applying a preset must not silently overwrite a user's custom groove; provide a clear replace/keep choice or equivalent safe behavior.
+- Support the existing 4/4 and 12/8 meters, with clear handling for patterns that need adaptation to the selected meter.
+- Preserve existing mixer volumes and mute settings unless the user explicitly chooses to load preset mix settings. Keep user-created grooves usable alongside built-in presets.
+- Add tests for preset pattern data, meter compatibility/adaptation, preview behavior, and preservation of custom steps and mixer settings.
+
 ## Possible future phase — Bass-clef chord voicing notation
 
 Add an optional musical staff visualization for the current chord using standard bass-clef notation:
