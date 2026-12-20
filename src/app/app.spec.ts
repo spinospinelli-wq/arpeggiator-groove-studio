@@ -194,4 +194,15 @@ describe('Phase 1 routes and shared playback state', () => {
     studio.currentChordInMeasureIndex.set(0);
     expect(studio.currentChordVoicingNames()).toEqual(['B♭', 'D', 'F']);
   });
+
+  it('voices Cdim as a four-note diminished seventh chord', () => {
+    expect(parseChord('Cdim')).toHaveLength(4);
+    expect(parseChord('Cdim')).toEqual([60, 63, 66, 69]);
+  });
+
+  it('includes the Un giorno credi preset sequence', () => {
+    const studio = TestBed.inject(StudioStateService);
+    const preset = studio.presets.find(item => item.label === 'Un giorno credi');
+    expect(preset?.code).toBe('C | G | Edim | Dmin | G7 | Am Am7 | D7 | G G9');
+  });
 });

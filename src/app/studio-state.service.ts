@@ -34,7 +34,8 @@ const CHORD_QUALITIES: Array<{ spellings: string[]; code: string; intervals: num
   { spellings: ['add9'], code: 'add9', intervals: [0, 4, 7, 14] },
   { spellings: ['m9'], code: 'm9', intervals: [0, 3, 7, 10, 14] },
   { spellings: ['dom7', '7'], code: '7', intervals: [0, 4, 7, 10] },
-  { spellings: ['dim', '°'], code: 'dim', intervals: [0, 3, 6] },
+  { spellings: ['dim'], code: 'dim', intervals: [0, 3, 6, 9] },
+  { spellings: ['°'], code: 'dim', intervals: [0, 3, 6] },
   { spellings: ['semidim', 'ø'], code: 'm7b5', intervals: [0, 3, 6, 10] },
   { spellings: ['min', 'm', '-'], code: 'm', intervals: [0, 3, 7] },
   { spellings: ['maj'], code: 'maj', intervals: [0, 4, 7] },
@@ -191,7 +192,8 @@ export class StudioStateService implements OnDestroy {
     { label: 'Blues in F', code: 'F | Bb | F | Eb7' },
     { label: 'Pop Standard', code: 'C | Am | F | G G7' },
     { label: 'Jazz ii-V-I', code: 'Dm7 G7 | Cmaj7 | Dm7 G7 | Cmaj7' },
-    { label: 'Quick Turnaround', code: 'C Am | F G | C Am | F G7' }
+    { label: 'Quick Turnaround', code: 'C Am | F G | C Am | F G7' },
+    { label: 'Un giorno credi', code: 'C | G | Edim | Dmin | G7 | Am Am7 | D7 | G G9' }
   ];
 
   parsedMeasures = computed(() => parseMeasures(this.chordProgressionStr()));
