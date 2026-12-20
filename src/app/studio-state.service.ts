@@ -1,5 +1,6 @@
 import { computed, Injectable, OnDestroy, signal } from '@angular/core';
 import { DrumTrack, DrumType, DrumVolumeChange } from './drum-mixer.component';
+import { parseSongNotation } from './song-notation';
 
 export interface Preset { label: string; code: string; }
 export interface Measure { chords: string[]; }
@@ -197,6 +198,8 @@ export class StudioStateService implements OnDestroy {
   ];
 
   parsedMeasures = computed(() => parseMeasures(this.chordProgressionStr()));
+  songMeasures = computed(() => parseSongNotation(this.chordProgressionStr()).measures);
+  expandedMeasures = computed(() => parseSongNotation(this.chordProgressionStr()).expandedMeasures);
   parsedChordSymbols = computed(() => {
     const symbols = this.parsedMeasures().flatMap(measure => measure.chords);
     return [...new Set(symbols)].map(symbol => ({ symbol, parsed: parseChordSymbol(symbol) }));
@@ -204,7 +207,7 @@ export class StudioStateService implements OnDestroy {
   meterStepCount = computed(() => this.timeSignature() === '12/8' ? 12 : 16);
   activeChordDisplay = computed(() => {
     if (!this.isPlaying()) return 'Pronto';
-    const measures = this.parsedMeasures();
+    const measures = this.expandedMeasures();
     if (!measures.length) return '-';
     const measure = measures[this.currentMeasureIndex() % measures.length];
     return measure.chords[this.currentChordInMeasureIndex() % measure.chords.length] ?? '-';
@@ -219,7 +222,7 @@ export class StudioStateService implements OnDestroy {
     return Math.floor(this.currentStep() / ticksPerStep) % this.meterStepCount();
   });
   currentChordVoicingNames = computed(() => {
-    const measures = this.parsedMeasures();
+    const measures = this.expandedMeasures();
     if (!measures.length) return [];
     const measureIndex = this.isPlaying()
       ? this.currentMeasureIndex() % measures.length
@@ -250,6 +253,7 @@ export class StudioStateService implements OnDestroy {
   adjustTempo(delta: number): void { this.setTempo(this.bpm() + delta); }
 
   setChordProgression(value: string): void { this.chordProgressionStr.set(value); }
+
   toggleDrums(): void { this.drumsEnabled.update(value => !value); }
   toggleDrumStep(trackId: DrumType, stepIndex: number): void {
     this.drumTracks.update(tracks => tracks.map(track => track.id === trackId
@@ -315,7 +319,7 @@ export class StudioStateService implements OnDestroy {
   }
 
   private tick(): void {
-    const measures = this.parsedMeasures();
+    const measures = this.expandedMeasures();
     if (!measures.length) return;
     const measureIndex = this.currentMeasureIndex() % measures.length;
     const measure = measures[measureIndex];

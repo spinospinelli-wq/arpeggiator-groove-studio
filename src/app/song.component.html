@@ -13,37 +13,59 @@
       }
     </div>
   </div>
-  <label for="chord-input">Sequenza accordi <span>(battute separate da |)</span></label>
-  <input
+
+  <label for="chord-input">Notazione della canzone <span>(battute separate da |)</span></label>
+  <textarea
     id="chord-input"
-    class="text-input"
+    class="text-input notation-input"
     [value]="studio.chordProgressionStr()"
     (input)="studio.setChordProgression($any($event.target).value)"
-    placeholder="es. C | Am | F | G"
-  />
+    placeholder="es. | A: C | Am | |: F | 1. G | 2. C :|"
+    rows="4"
+  ></textarea>
+
   <div class="preset-row">
     @for (preset of studio.presets; track preset.label) {
       <button type="button" (click)="studio.setChordProgression(preset.code)">{{ preset.label }}</button>
     }
   </div>
-  <div class="measure-grid">
-    @for (measure of studio.parsedMeasures(); track $index) {
-      <article
-        class="measure"
-        [attr.data-measure-index]="$index"
-        [class.active]="studio.isPlaying() && studio.currentMeasureIndex() % studio.parsedMeasures().length === $index"
-      >
-        <span>Battuta {{ $index + 1 }}</span>
-        <div>
-          @for (chord of measure.chords; track chordIdx; let chordIdx = $index) {
-            <strong
-              class="chord"
-              [attr.data-chord-index]="chordIdx"
-              [class.current]="studio.isPlaying() && studio.currentMeasureIndex() % studio.parsedMeasures().length === $index && studio.currentChordInMeasureIndex() === chordIdx"
-            >{{ chord }}</strong>
-          }
-        </div>
-      </article>
-    }
-  </div>
+
+  @if (studio.songMeasures().length) {
+    <div class="measure-grid notation-measures">
+      @for (measure of studio.songMeasures(); track $index) {
+        <article
+          class="measure notation-measure"
+          [attr.data-measure-index]="$index"
+          [class.active]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === $index"
+        >
+          <span class="measure-number">Battuta {{ $index + 1 }}</span>
+          <div class="measure-notation" aria-label="Notazione della battuta">
+            @if (measure.sectionLabel) {
+              <strong class="notation-marker">{{ measure.sectionLabel }}:</strong>
+            }
+            @if (measure.repeatStart) {
+              <strong class="notation-marker">|:</strong>
+            }
+            @if (measure.ending) {
+              <strong class="notation-marker">{{ measure.ending }}.</strong>
+            }
+            @for (chord of measure.chords; track chordIdx; let chordIdx = $index) {
+              <strong
+                class="chord"
+                [attr.data-chord-index]="chordIdx"
+                [class.current]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === $index && studio.currentChordInMeasureIndex() === chordIdx"
+              >{{ chord }}</strong>
+            }
+            @if (measure.repeatEnd) {
+              <strong class="notation-marker">:|</strong>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  } @else {
+    <div class="empty-state">
+      <p>Inserisci una notazione per mostrare le battute.</p>
+    </div>
+  }
 </section>

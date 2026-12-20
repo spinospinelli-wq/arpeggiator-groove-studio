@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { appRoutes } from './app.routes';
 import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
+import { parseSongNotation, serializeSongNotation } from './song-notation';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
@@ -204,5 +205,67 @@ describe('Phase 1 routes and shared playback state', () => {
     const studio = TestBed.inject(StudioStateService);
     const preset = studio.presets.find(item => item.label === 'Un giorno credi');
     expect(preset?.code).toBe('C | G | Edim | Dmin | G7 | Am Am7 | D7 | G G9');
+  });
+
+  it('parses section labels and legacy pipe-separated notation', () => {
+    const parsed = parseSongNotation('| A: C/G G | D-\n| Outro: F F- | Bb7 |');
+    expect(parsed.measures.map(measure => measure.chords)).toEqual([
+      ['C/G', 'G'], ['D-'], ['F', 'F-'], ['Bb7']
+    ]);
+    expect(parsed.measures[0].sectionLabel).toBe('A');
+    expect(parsed.measures[1].sectionLabel).toBeUndefined();
+    expect(parsed.measures[2].sectionLabel).toBe('Outro');
+    expect(parsed.measures[3].sectionLabel).toBeUndefined();
+  });
+
+  it('expands the confirmed multiple-ending example exactly', () => {
+    const parsed = parseSongNotation('|: C | C | A- | 1. G G- | G7 | 2. F D- | G :|');
+    expect(parsed.expandedMeasures.flatMap(measure => measure.chords)).toEqual([
+      'C', 'C', 'A-', 'G', 'G-', 'G7',
+      'C', 'C', 'A-', 'F', 'D-', 'G'
+    ]);
+  });
+
+  it('repeats a repeat block twice when no endings are present', () => {
+    const parsed = parseSongNotation('|: C | G :|');
+    expect(parsed.expandedMeasures.map(measure => measure.chords.join(' '))).toEqual(['C', 'G', 'C', 'G']);
+  });
+
+  it('serializes and parses structured measure metadata', () => {
+    const source = parseSongNotation('| A: C | Am | |: F | 1. G G- | G7 | 2. F D- | G :|');
+    const serialized = serializeSongNotation(source.measures);
+    const roundTrip = parseSongNotation(serialized);
+    expect(roundTrip.measures).toEqual(source.measures);
+  });
+
+  it('keeps the Song view limited to text notation and notation-preserving measures', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('| A: |: C | 1. G G- | G7 | 2. F D- | G :|');
+    harness.detectChanges();
+
+    const text = harness.routeNativeElement?.textContent ?? '';
+    expect(text).toContain('Notazione della canzone');
+    expect(text).not.toContain('Editor strutturato');
+    expect(text).not.toContain('Playback espanso');
+  });
+
+  it('does not treat a colon-ended letter-number label as a chord', () => {
+    const parsed = parseSongNotation('|: A: F | Bb | F | 1. Eb7 | 2. Ab- :|');
+
+    expect(parsed.measures.map(measure => measure.chords)).toEqual([
+      ['F'], ['Bb'], ['F'], ['Eb7'], ['Ab-']
+    ]);
+  });
+
+  it('distinguishes A and A7 chords from A: and A7: section labels', () => {
+    const chords = parseSongNotation('| A | A7');
+    expect(chords.measures.map(measure => measure.chords)).toEqual([['A'], ['A7']]);
+    expect(chords.measures.every(measure => !measure.sectionLabel)).toBe(true);
+
+    const labels = parseSongNotation('| A: C | A7: D-');
+    expect(labels.measures.map(measure => measure.chords)).toEqual([['C'], ['D-']]);
+    expect(labels.measures[0].sectionLabel).toBe('A');
+    expect(labels.measures[1].sectionLabel).toBe('A7');
   });
 });
