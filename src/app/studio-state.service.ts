@@ -1,6 +1,7 @@
-import { computed, Injectable, OnDestroy, signal } from '@angular/core';
-import { DrumTrack, DrumType, DrumVolumeChange } from './drum-mixer.component';
+import { computed, effect, Injectable, OnDestroy, signal } from '@angular/core';
+import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange, DrumFillIntensity, DrumFillLength, DrumFillStyle, DrumFillEvent, buildDrumFill, isFillBoundary } from './drum-mixer.component';
 import { parseSongNotation } from './song-notation';
+import { AgSongFile, parseAgSongJson, serializeAgSong } from './song-file';
 
 export interface Preset { label: string; code: string; }
 export interface Measure { chords: string[]; }
@@ -163,6 +164,13 @@ export function chordUsesFlats(chordSymbol: string): boolean {
   return rootUsesFlat || slashUsesFlat;
 }
 
+export interface RecentSession {
+  id: string;
+  savedAt: string;
+  title: string;
+  song: AgSongFile;
+}
+
 @Injectable({ providedIn: 'root' })
 export class StudioStateService implements OnDestroy {
   chordProgressionStr = signal('F | Bb | F | Eb7');
@@ -177,17 +185,30 @@ export class StudioStateService implements OnDestroy {
   volume = signal(80);
   drumsEnabled = signal(true);
   drumTracks = signal<DrumTrack[]>([
-    { id: 'kick', name: 'Kick Drum', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], volume: 75 },
-    { id: 'snare', name: 'Snare Drum', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], volume: 50 },
-    { id: 'hihatClosed', name: 'Closed Hi-Hat', steps: Array(16).fill(true), volume: 45 },
-    { id: 'hihatOpen', name: 'Open Hi-Hat', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], volume: 50 }
+    { id: 'kick', name: 'Kick Drum', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], volume: 75, muted: false },
+    { id: 'snare', name: 'Snare Drum', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], volume: 50, muted: false },
+    { id: 'snareBrush', name: 'Brush Snare', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], volume: 42, muted: false },
+    { id: 'hihatClosed', name: 'Closed Hi-Hat', steps: Array(16).fill(true), volume: 45, muted: false },
+    { id: 'hihatOpen', name: 'Open Hi-Hat', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], volume: 50, muted: false },
+    { id: 'crash', name: 'Crash Cymbal', steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true], volume: 55, muted: false },
+    { id: 'cowbell', name: 'Cowbell', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], volume: 48, muted: false }
   ]);
+  fillEnabled = signal(true);
+  fillLength = signal<DrumFillLength>(4);
+  fillIntensity = signal<DrumFillIntensity>('medium');
+  fillStyle = signal<DrumFillStyle>('snare');
+  fillPreviewActive = signal(false);
+
   isPlaying = signal(false);
   currentMeasureIndex = signal(0);
   currentChordInMeasureIndex = signal(0);
   currentStep = signal(0);
   activeMidiNotes = signal<number[]>([]);
   highlightedNote = signal<number | null>(null);
+
+  title = signal('Canzone senza titolo');
+  key = signal('C');
+  recentSessions = signal<RecentSession[]>(this.loadRecentSessions());
 
   presets: Preset[] = [
     { label: 'Blues in F', code: 'F | Bb | F | Eb7' },
@@ -242,8 +263,118 @@ export class StudioStateService implements OnDestroy {
 
   private audioCtx: AudioContext | null = null;
   private timerId: number | null = null;
+  private recoveryTimer: number | null = null;
 
-  ngOnDestroy(): void { this.stopPlayback(); }
+  constructor() {
+    effect(() => {
+      this.title();
+      this.key();
+      this.chordProgressionStr();
+      this.bpm();
+      this.timeSignature();
+      this.drumsEnabled();
+      this.drumTracks();
+      this.volume();
+      this.playbackStyle();
+      this.scheduleRecovery();
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (this.recoveryTimer !== null) window.clearTimeout(this.recoveryTimer);
+    this.stopPlayback();
+  }
+
+  setTitle(title: string): void { this.title.set(title); }
+  setKey(key: string): void { this.key.set(key.trim() || 'C'); }
+
+  newSong(): void {
+    this.stopPlayback();
+    this.title.set('Canzone senza titolo');
+    this.key.set('C');
+    this.bpm.set(120);
+    this.setTimeSignature('4/4');
+    this.chordProgressionStr.set('C | C | C | C');
+  }
+
+  applySongFile(song: AgSongFile): void {
+    this.stopPlayback();
+    this.title.set(song.title);
+    this.key.set(song.key);
+    this.bpm.set(song.tempo);
+    this.setTimeSignature(song.meter);
+    this.chordProgressionStr.set(song.notation.text);
+    this.drumsEnabled.set(song.drums.enabled);
+    this.volume.set(song.mixer.volume);
+    if (['block', 'up', 'down', 'updown', 'random', 'fingerpick'].includes(song.mixer.playbackStyle)) {
+      this.playbackStyle.set(song.mixer.playbackStyle);
+    }
+    if (song.drums.tracks.length) {
+      this.drumTracks.set(song.drums.tracks.map(track => ({
+        ...track,
+        steps: [...track.steps]
+      })));
+    }
+  }
+
+  parseAndApplySong(source: string): { ok: boolean; warnings: string[]; errors: string[] } {
+    const result = parseAgSongJson(source);
+    if (!result.ok) return { ok: false, warnings: [], errors: result.errors };
+    this.applySongFile(result.value);
+    return { ok: true, warnings: result.warnings, errors: [] };
+  }
+
+  createRecoverySnapshot(): AgSongFile {
+    return JSON.parse(serializeAgSong({
+      title: this.title(),
+      key: this.key(),
+      meter: this.timeSignature(),
+      tempo: this.bpm(),
+      notationText: this.chordProgressionStr(),
+      drumsEnabled: this.drumsEnabled(),
+      drumTracks: this.drumTracks(),
+      volume: this.volume(),
+      playbackStyle: this.playbackStyle()
+    })) as AgSongFile;
+  }
+
+  restoreRecentSession(session: RecentSession): void {
+    this.applySongFile(session.song);
+  }
+
+  clearRecentSessions(): void {
+    this.recentSessions.set([]);
+    try { localStorage.removeItem('agsong.recent-sessions.v1'); } catch {}
+  }
+
+  private loadRecentSessions(): RecentSession[] {
+    try {
+      const stored = localStorage.getItem('agsong.recent-sessions.v1');
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed.slice(0, 5) as RecentSession[] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private scheduleRecovery(): void {
+    if (typeof window === 'undefined') return;
+    if (this.recoveryTimer !== null) window.clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = window.setTimeout(() => {
+      const snapshot = this.createRecoverySnapshot();
+      const next: RecentSession = {
+        id: `${Date.now()}-${this.title()}`,
+        savedAt: new Date().toISOString(),
+        title: this.title(),
+        song: snapshot
+      };
+      const recent = [next, ...this.recentSessions()].slice(0, 5);
+      this.recentSessions.set(recent);
+      try { localStorage.setItem('agsong.recent-sessions.v1', JSON.stringify(recent)); } catch {}
+      this.recoveryTimer = null;
+    }, 500);
+  }
 
   setTempo(value: number): void {
     if (!Number.isFinite(value)) return;
@@ -266,6 +397,11 @@ export class StudioStateService implements OnDestroy {
   setDrumVolume(change: DrumVolumeChange): void {
     this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
       ? { ...track, volume: Math.max(0, Math.min(100, change.volume)) }
+      : track));
+  }
+  setDrumMute(change: DrumMuteChange): void {
+    this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
+      ? { ...track, muted: change.muted }
       : track));
   }
   setTimeSignature(timeSignature: '4/4' | '12/8'): void {
@@ -368,7 +504,11 @@ export class StudioStateService implements OnDestroy {
 
     let nextStep = this.currentStep() + 1;
     let nextMeasureIndex = measureIndex;
-    if (nextStep >= totalTicks) { nextStep = 0; nextMeasureIndex = (measureIndex + 1) % measures.length; }
+    if (nextStep >= totalTicks) {
+      nextStep = 0;
+      nextMeasureIndex = (measureIndex + 1) % measures.length;
+      this.currentChordInMeasureIndex.set(0);
+    }
     this.currentStep.set(nextStep);
     this.currentMeasureIndex.set(nextMeasureIndex);
   }

@@ -1,5 +1,74 @@
 <section class="view-card">
-  <p class="eyebrow">Biblioteca</p><h2>Library</h2>
-  <div class="empty-state"><strong>Nessuna canzone salvata</strong><p>Il salvataggio e l'import iReal saranno disponibili nelle fasi successive.</p></div>
-  <div class="button-row"><button type="button" disabled>Nuova canzone</button><button type="button" disabled>Importa iReal</button></div>
+  <p class="eyebrow">Biblioteca</p>
+  <h2>Library</h2>
+
+  <div class="library-meta">
+    <label for="song-title">Titolo</label>
+    <input
+      id="song-title"
+      class="text-input"
+      type="text"
+      [value]="studio.title()"
+      (input)="onTitleInput($event)"
+      placeholder="Titolo della canzone"
+    />
+
+    <label for="song-key">Chiave / tonalità</label>
+    <input
+      id="song-key"
+      class="text-input"
+      type="text"
+      [value]="studio.key()"
+      (input)="onKeyInput($event)"
+      placeholder="C"
+    />
+  </div>
+
+  <div class="button-row">
+    <button type="button" (click)="newSong()">Nuova canzone</button>
+    <button type="button" (click)="openNative()">Apri / carica</button>
+    <button type="button" (click)="saveNative()">Salva / esporta</button>
+  </div>
+
+  <input
+    id="song-file-input"
+    class="sr-only"
+    type="file"
+    accept="application/json,.json,.groove.json"
+    (change)="onFileSelected($event)"
+  />
+
+  @if (status) {
+    <p class="library-status" role="status">{{ status }}</p>
+  }
+  @if (errors.length) {
+    <div class="library-errors" role="alert">
+      @for (error of errors; track error) { <p>{{ error }}</p> }
+    </div>
+  }
+  @if (warnings.length) {
+    <div class="library-warnings" role="status">
+      @for (warning of warnings; track warning) { <p>{{ warning }}</p> }
+    </div>
+  }
+
+  <div class="recent-sessions">
+    <div class="recent-heading">
+      <h3>Recupero recente</h3>
+      @if (studio.recentSessions().length) {
+        <button type="button" class="text-button" (click)="clearRecents()">Cancella cronologia</button>
+      }
+    </div>
+
+    @if (studio.recentSessions().length) {
+      @for (session of studio.recentSessions(); track session.id) {
+        <button type="button" class="recent-session" (click)="restore(session)">
+          <strong>{{ session.title }}</strong>
+          <span>{{ session.savedAt }}</span>
+        </button>
+      }
+    } @else {
+      <p class="empty-state">Nessuna sessione recente.</p>
+    }
+  </div>
 </section>

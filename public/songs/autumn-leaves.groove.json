@@ -1,0 +1,135 @@
+{
+  "format": "ArpeggiatorGrooveStudio",
+  "version": 1,
+  "title": "Autumn Leaves",
+  "key": "G",
+  "meter": "12/8",
+  "tempo": 88,
+  "notation": {
+    "text": "A:\n| Cm7 F7 | Bbmaj7 Ebmaj7 | Am7b5 D7 | Gm6\n\nB:\n| Am7b5 D7 | Gm6",
+    "sections": [
+      {
+        "chords": [
+          "Cm7",
+          "F7"
+        ],
+        "sectionLabel": "A"
+      },
+      {
+        "chords": [
+          "Bbmaj7",
+          "Ebmaj7"
+        ]
+      },
+      {
+        "chords": [
+          "Am7b5",
+          "D7"
+        ]
+      },
+      {
+        "chords": [
+          "Gm6"
+        ]
+      },
+      {
+        "chords": [
+          "Am7b5",
+          "D7"
+        ],
+        "sectionLabel": "B"
+      },
+      {
+        "chords": [
+          "Gm6"
+        ]
+      }
+    ]
+  },
+  "progression": "A:\n| Cm7 F7 | Bbmaj7 Ebmaj7 | Am7b5 D7 | Gm6\n\nB:\n| Am7b5 D7 | Gm6",
+  "drums": {
+    "enabled": true,
+    "tracks": [
+      {
+        "id": "kick",
+        "name": "Kick Drum",
+        "steps": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "volume": 75
+      },
+      {
+        "id": "snare",
+        "name": "Snare Drum",
+        "steps": [
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false
+        ],
+        "volume": 50
+      },
+      {
+        "id": "hihatClosed",
+        "name": "Closed Hi-Hat",
+        "steps": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true
+        ],
+        "volume": 45
+      },
+      {
+        "id": "hihatOpen",
+        "name": "Open Hi-Hat",
+        "steps": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "volume": 50
+      }
+    ]
+  },
+  "mixer": {
+    "volume": 80,
+    "playbackStyle": "block"
+  }
+}

@@ -19,11 +19,19 @@ export interface SongNotation {
 export function parseSongNotation(notation: string): SongNotation {
   const measures: SongMeasure[] = [];
   let currentSection: string | undefined;
+  let sectionPending = false;
   let currentEnding: 1 | 2 | undefined;
 
   for (const rawLine of notation.split(/\r?\n/)) {
     let line = rawLine.trim();
-    if (!line) continue;
+    if (!line || line.startsWith('#')) continue;
+
+    const standaloneSection = line.match(/^([A-Za-z0-9][A-Za-z0-9_-]*):\s*$/);
+    if (standaloneSection) {
+      currentSection = standaloneSection[1];
+      sectionPending = true;
+      continue;
+    }
 
     line = line.replace(/^\|\s+(?!:)/, '').trim();
 
@@ -39,11 +47,10 @@ export function parseSongNotation(notation: string): SongNotation {
       let measureText = measureParts[partIndex].trim();
       if (!measureText) continue;
 
-      const sectionMatch = measureText.match(/^([A-Za-z0-9]+):\s*(.*)$/);
-      let sectionLabel: string | undefined;
+      const sectionMatch = measureText.match(/^([A-Za-z0-9][A-Za-z0-9_-]*):\s*(.*)$/);
       if (sectionMatch) {
         currentSection = sectionMatch[1];
-        sectionLabel = currentSection;
+        sectionPending = true;
         measureText = sectionMatch[2].trim();
       }
 
@@ -51,7 +58,6 @@ export function parseSongNotation(notation: string): SongNotation {
 
       const repeatStart = lineRepeatStart && !firstMeasureAdded;
       firstMeasureAdded = true;
-
       const repeatEnd = lineRepeatEnd && partIndex === measureParts.length - 1;
 
       let ending: 1 | 2 | undefined;
@@ -69,11 +75,12 @@ export function parseSongNotation(notation: string): SongNotation {
       if (chords.length) {
         measures.push({
           chords,
-          ...(sectionLabel ? { sectionLabel } : {}),
+          ...(sectionPending && currentSection ? { sectionLabel: currentSection } : {}),
           ...(repeatStart ? { repeatStart: true } : {}),
           ...(repeatEnd ? { repeatEnd: true } : {}),
           ...(ending ? { ending } : {})
         });
+        sectionPending = false;
       }
     }
 
@@ -152,15 +159,16 @@ export function serializeSongNotation(measures: SongMeasure[]): string {
 
   const flush = () => {
     if (!lineMeasures.length) return;
-    const prefix = currentSection ? `| ${currentSection}: ` : '| ';
-    lines.push(prefix + lineMeasures.join(' | '));
+    lines.push('| ' + lineMeasures.join(' | '));
     lineMeasures = [];
   };
 
   measures.forEach((measure, index) => {
     if (measure.sectionLabel && measure.sectionLabel !== currentSection) {
       flush();
+      if (lines.length) lines.push('');
       currentSection = measure.sectionLabel;
+      lines.push(`${currentSection}:`);
     }
 
     let text = measure.chords.join(' ');

@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { appRoutes } from './app.routes';
 import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
 import { parseSongNotation, serializeSongNotation } from './song-notation';
+import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
@@ -267,5 +268,123 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(labels.measures.map(measure => measure.chords)).toEqual([['C'], ['D-']]);
     expect(labels.measures[0].sectionLabel).toBe('A');
     expect(labels.measures[1].sectionLabel).toBe('A7');
+  });
+
+  it('uses A: as a standalone section label in text notation', () => {
+    const parsed = parseSongNotation('A:\n| C | G | Am | F |');
+    expect(parsed.measures.map(measure => measure.chords)).toEqual([
+      ['C'], ['G'], ['Am'], ['F']
+    ]);
+    expect(parsed.measures[0].sectionLabel).toBe('A');
+    expect(parsed.measures.slice(1).every(measure => !measure.sectionLabel)).toBe(true);
+  });
+
+  it('ignores comments in human-readable notation', () => {
+    const parsed = parseSongNotation('# Comment\nA:\n| C | G |');
+    expect(parsed.measures.map(measure => measure.chords)).toEqual([['C'], ['G']]);
+  });
+
+  it('serializes and parses a complete versioned song file', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setTitle('Autumn Leaves');
+    studio.setKey('G');
+    studio.setTempo(120);
+    studio.setTimeSignature('4/4');
+    studio.setChordProgression('A:\n| Cm7 F7 | Bbmaj7 Ebmaj7 |');
+
+    const source = serializeAgSong({
+      title: studio.title(),
+      key: studio.key(),
+      meter: studio.timeSignature(),
+      tempo: studio.bpm(),
+      notationText: studio.chordProgressionStr(),
+      drumsEnabled: studio.drumsEnabled(),
+      drumTracks: studio.drumTracks(),
+      volume: studio.volume(),
+      playbackStyle: studio.playbackStyle()
+    });
+    const result = parseAgSongJson(source);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.format).toBe('ArpeggiatorGrooveStudio');
+      expect(result.value.version).toBe(1);
+      expect(result.value.title).toBe('Autumn Leaves');
+      expect(result.value.notation.text).toContain('A:');
+      expect(result.value.drums.tracks).toHaveLength(4);
+    }
+  });
+
+  it('migrates legacy progression data with a warning', () => {
+    const result = parseAgSongJson(JSON.stringify({
+      title: 'Legacy',
+      meter: '4/4',
+      tempo: 100,
+      progression: 'C | G | Am | F'
+    }));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.progression).toBe('C | G | Am | F');
+      expect(result.warnings.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('rejects invalid JSON and missing notation', () => {
+    expect(parseAgSongJson('{bad json').ok).toBe(false);
+    expect(parseAgSongJson(JSON.stringify({ title: 'Missing notation' })).ok).toBe(false);
+  });
+
+  it('creates diff-friendly song filenames', () => {
+    expect(fileNameForTitle('Autumn Leaves')).toBe('autumn-leaves.groove.json');
+    expect(fileNameForTitle('Canzone in Ré')).toBe('canzone-in-re.groove.json');
+  });
+
+  it('highlights only the active bar and active chord, never first chords in every bar', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('A: | C Am | F G | C G | F G7 |');
+    studio.isPlaying.set(true);
+    studio.currentMeasureIndex.set(1);
+    studio.currentChordInMeasureIndex.set(1);
+    harness.detectChanges();
+
+    const elements = harness.routeNativeElement?.querySelectorAll('.notation-measure') ?? [];
+    expect(elements.length).toBe(4);
+
+    const activeMeasure = harness.routeNativeElement?.querySelectorAll('.notation-measure.active') ?? [];
+    expect(activeMeasure.length).toBe(1);
+
+    const currentChords = harness.routeNativeElement?.querySelectorAll('.chord.current') ?? [];
+    expect(currentChords.length).toBe(1);
+    expect(currentChords[0]?.textContent).toBe('G');
+  });
+
+  it('uses notation.sections as authoritative over conflicting notation.text', () => {
+    const result = parseAgSongJson(JSON.stringify({
+      format: 'ArpeggiatorGrooveStudio',
+      version: 1,
+      title: 'Conflict test',
+      key: 'C',
+      meter: '4/4',
+      tempo: 120,
+      notation: {
+        text: 'A:\n| C | G |',
+        sections: [
+          { chords: ['D'], sectionLabel: 'B' },
+          { chords: ['Am', 'F'] }
+        ]
+      }
+    }));
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.notation.sections.map(measure => measure.chords)).toEqual([
+        ['D'], ['Am', 'F']
+      ]);
+      expect(result.value.notation.sections[0].sectionLabel).toBe('B');
+      expect(result.value.notation.text).toContain('B:');
+      expect(result.value.notation.text).not.toContain('C | G');
+      expect(result.warnings).toContain('notation.text differisce da notation.sections: sono state utilizzate le sezioni strutturate.');
+    }
   });
 });
