@@ -158,6 +158,22 @@ Add an optional musical staff visualization for the current chord using standard
 - use no heavy notation library unless it is necessary and justified; pure SVG rendering is preferred;
 - add tests for pitch-to-staff-position mapping, octave spelling, accidentals, and slash-bass notes.
 
+## Possible future phase — Canzone tab revision
+
+Revisit the `Canzone` view as a complete musician-oriented song workspace:
+- redesign the progression and measure layout for faster editing on desktop and smartphones;
+- present section labels, repeats, first/second endings, and measure numbers clearly;
+- improve large-song navigation, measure selection, and visual playback following;
+- make chord editing, transposition, measure insertion/deletion, and section changes explicit and undoable;
+- reconcile the text notation editor and structured notation representation with a clear source-of-truth workflow;
+- improve empty, invalid, repeat-expansion, and large-progression states;
+- preserve existing playback, metering, drum, and saved-song behavior;
+- add route, parsing, editing, accessibility, and responsive viewport regression tests.
+
+## Future improvements
+- Provide four editable, distinct patterns — standard groove, 4-bar fill, 8-bar fill, and 16-bar fill — with a shared step grid and pattern-specific preview/apply controls.
+- provide per-instrument reverb and decay controls for the drum instruments, including independent wet/dry mix, decay/release length, and optional reverb presets; preserve the existing mixer defaults until explicitly changed.  Add these setting to the save and load format.
+
 ## Delivery rules
 
 - Start with the smallest useful increment in each phase.

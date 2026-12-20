@@ -19,6 +19,11 @@ export interface AgSongFile {
   drums: {
     enabled: boolean;
     tracks: DrumTrack[];
+    fill?: {
+      fill4Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+      fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+      fill16Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    };
   };
   mixer: {
     volume: number;
@@ -36,6 +41,11 @@ export interface AgSongState {
   drumTracks: DrumTrack[];
   volume: number;
   playbackStyle: string;
+  fill?: {
+    fill4Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    fill16Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  };
 }
 
 export interface SongFileResult {
@@ -71,7 +81,8 @@ export function createAgSongFile(state: AgSongState): AgSongFile {
       tracks: state.drumTracks.map(track => ({
         ...track,
         steps: [...track.steps]
-      }))
+      })),
+      fill: state.fill
     },
     mixer: {
       volume: state.volume,
@@ -176,9 +187,23 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       steps,
       volume: typeof track['volume'] === 'number'
         ? Math.max(0, Math.min(100, Math.round(track['volume'])))
-        : 50
+        : 50,
+      muted: track['muted'] === true
     });
   }
+
+  const fillRaw = drumsRaw['fill'] && typeof drumsRaw['fill'] === 'object'
+    ? drumsRaw['fill'] as Record<string, unknown>
+    : null;
+  const fill: {
+    fill4Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    fill16Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  } | undefined = fillRaw ? {
+    fill4Pattern: fillRaw['fill4Pattern'] === 0 || fillRaw['fill4Pattern'] === 1 || fillRaw['fill4Pattern'] === 2 || fillRaw['fill4Pattern'] === 3 || fillRaw['fill4Pattern'] === 4 || fillRaw['fill4Pattern'] === 5 || fillRaw['fill4Pattern'] === 6 || fillRaw['fill4Pattern'] === 7 ? fillRaw['fill4Pattern'] : 0,
+    fill8Pattern: fillRaw['fill8Pattern'] === 0 || fillRaw['fill8Pattern'] === 1 || fillRaw['fill8Pattern'] === 2 || fillRaw['fill8Pattern'] === 3 || fillRaw['fill8Pattern'] === 4 || fillRaw['fill8Pattern'] === 5 || fillRaw['fill8Pattern'] === 6 || fillRaw['fill8Pattern'] === 7 ? fillRaw['fill8Pattern'] : 0,
+    fill16Pattern: fillRaw['fill16Pattern'] === 0 || fillRaw['fill16Pattern'] === 1 || fillRaw['fill16Pattern'] === 2 || fillRaw['fill16Pattern'] === 3 || fillRaw['fill16Pattern'] === 4 || fillRaw['fill16Pattern'] === 5 || fillRaw['fill16Pattern'] === 6 || fillRaw['fill16Pattern'] === 7 ? fillRaw['fill16Pattern'] : 0
+  } : undefined;
 
   const mixerRaw = raw['mixer'] && typeof raw['mixer'] === 'object'
     ? raw['mixer'] as Record<string, unknown>
@@ -207,7 +232,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       progression: notationText,
       drums: {
         enabled,
-        tracks
+        tracks,
+        ...(fill ? { fill } : {})
       },
       mixer: {
         volume,

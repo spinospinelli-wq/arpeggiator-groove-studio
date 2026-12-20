@@ -25,6 +25,9 @@ import { StudioStateService } from './studio-state.service';
                 <span [class.active]="studio.isPlaying() && studio.currentBeat() === beat">{{ beat }}</span>
               }
             </div>
+            <div class="total-bar-counter" [class.playing]="studio.isPlaying()" aria-label="Total bar counter">
+              Bar {{ studio.currentBarCount() }}
+            </div>
             <div class="tempo-control" aria-label="Controllo tempo">
               <button type="button" class="tempo-step" (click)="studio.adjustTempo(-10)" aria-label="Diminuisci tempo di 10 BPM">−10</button>
               <input

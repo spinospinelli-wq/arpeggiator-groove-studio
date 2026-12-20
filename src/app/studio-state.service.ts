@@ -1,5 +1,6 @@
 import { computed, effect, Injectable, OnDestroy, signal } from '@angular/core';
-import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange, DrumFillIntensity, DrumFillLength, DrumFillStyle, DrumFillEvent, buildDrumFill, isFillBoundary } from './drum-mixer.component';
+import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mixer.component';
+import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
 import { parseSongNotation } from './song-notation';
 import { AgSongFile, parseAgSongJson, serializeAgSong } from './song-file';
 
@@ -193,11 +194,10 @@ export class StudioStateService implements OnDestroy {
     { id: 'crash', name: 'Crash Cymbal', steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true], volume: 55, muted: false },
     { id: 'cowbell', name: 'Cowbell', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], volume: 48, muted: false }
   ]);
-  fillEnabled = signal(true);
-  fillLength = signal<DrumFillLength>(4);
-  fillIntensity = signal<DrumFillIntensity>('medium');
-  fillStyle = signal<DrumFillStyle>('snare');
-  fillPreviewActive = signal(false);
+  // Independent fill pattern selection
+  fill4Pattern = signal<DrumFillPattern>(1);
+  fill8Pattern = signal<DrumFillPattern>(0);
+  fill16Pattern = signal<DrumFillPattern>(0);
 
   isPlaying = signal(false);
   currentMeasureIndex = signal(0);
@@ -205,6 +205,7 @@ export class StudioStateService implements OnDestroy {
   currentStep = signal(0);
   activeMidiNotes = signal<number[]>([]);
   highlightedNote = signal<number | null>(null);
+  currentBarCount = signal(0);
 
   title = signal('Canzone senza titolo');
   key = signal('C');
@@ -276,7 +277,9 @@ export class StudioStateService implements OnDestroy {
       this.drumTracks();
       this.volume();
       this.playbackStyle();
-      this.scheduleRecovery();
+      this.fill4Pattern();
+      this.fill8Pattern();
+      this.fill16Pattern();
     });
   }
 
@@ -310,10 +313,14 @@ export class StudioStateService implements OnDestroy {
       this.playbackStyle.set(song.mixer.playbackStyle);
     }
     if (song.drums.tracks.length) {
-      this.drumTracks.set(song.drums.tracks.map(track => ({
-        ...track,
-        steps: [...track.steps]
-      })));
+      this.drumTracks.set(this.normalizeDrumTracks(song.drums.tracks, song.meter));
+    } else {
+      this.drumTracks.set(this.normalizeDrumTracks(this.drumTracks(), song.meter));
+    }
+    if (song.drums.fill) {
+      this.fill4Pattern.set(this.validFillPattern(song.drums.fill.fill4Pattern));
+      this.fill8Pattern.set(this.validFillPattern(song.drums.fill.fill8Pattern ?? 0));
+      this.fill16Pattern.set(this.validFillPattern(song.drums.fill.fill16Pattern ?? 0));
     }
   }
 
@@ -334,7 +341,12 @@ export class StudioStateService implements OnDestroy {
       drumsEnabled: this.drumsEnabled(),
       drumTracks: this.drumTracks(),
       volume: this.volume(),
-      playbackStyle: this.playbackStyle()
+      playbackStyle: this.playbackStyle(),
+      fill: {
+        fill4Pattern: this.fill4Pattern(),
+        fill8Pattern: this.fill8Pattern(),
+        fill16Pattern: this.fill16Pattern()
+      }
     })) as AgSongFile;
   }
 
@@ -385,25 +397,6 @@ export class StudioStateService implements OnDestroy {
 
   setChordProgression(value: string): void { this.chordProgressionStr.set(value); }
 
-  toggleDrums(): void { this.drumsEnabled.update(value => !value); }
-  toggleDrumStep(trackId: DrumType, stepIndex: number): void {
-    this.drumTracks.update(tracks => tracks.map(track => track.id === trackId
-      ? { ...track, steps: track.steps.map((step, index) => index === stepIndex ? !step : step) }
-      : track));
-  }
-  clearDrums(): void {
-    this.drumTracks.update(tracks => tracks.map(track => ({ ...track, steps: Array(this.meterStepCount()).fill(false) })));
-  }
-  setDrumVolume(change: DrumVolumeChange): void {
-    this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
-      ? { ...track, volume: Math.max(0, Math.min(100, change.volume)) }
-      : track));
-  }
-  setDrumMute(change: DrumMuteChange): void {
-    this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
-      ? { ...track, muted: change.muted }
-      : track));
-  }
   setTimeSignature(timeSignature: '4/4' | '12/8'): void {
     if (this.timeSignature() === timeSignature) return;
     const oldCount = this.meterStepCount();
@@ -431,6 +424,7 @@ export class StudioStateService implements OnDestroy {
     this.currentStep.set(0);
     this.currentMeasureIndex.set(0);
     this.currentChordInMeasureIndex.set(0);
+    this.currentBarCount.set(1);
     this.tick();
     this.timerId = window.setInterval(() => this.tick(), this.getTickIntervalMs());
   }
@@ -438,6 +432,7 @@ export class StudioStateService implements OnDestroy {
     this.isPlaying.set(false);
     if (this.timerId !== null) { clearInterval(this.timerId); this.timerId = null; }
     this.highlightedNote.set(null);
+    this.currentBarCount.set(0);
   }
 
   private getTicksPerMeasure(): number { return this.timeSignature() === '12/8' ? 24 : 16; }
@@ -474,7 +469,13 @@ export class StudioStateService implements OnDestroy {
     const ticksPerDrumStep = totalTicks / this.meterStepCount();
     const drumStep = Math.floor(barStep / ticksPerDrumStep);
     if (barStep % ticksPerDrumStep === 0) {
-      this.drumTracks().forEach(track => { if (track.steps[drumStep]) this.playDrumSound(track.id); });
+      this.drumTracks().forEach(track => { if (!track.muted && track.steps[drumStep]) this.playDrumSound(track.id); });
+      this.getFillEvents(measureIndex).forEach(event => {
+        if (event.step === drumStep) {
+          const instrument: DrumType = event.instrument === 'snare' ? 'snare' : event.instrument;
+          this.playDrumSound(instrument);
+        }
+      });
     }
 
     const style = this.playbackStyle();
@@ -508,6 +509,7 @@ export class StudioStateService implements OnDestroy {
       nextStep = 0;
       nextMeasureIndex = (measureIndex + 1) % measures.length;
       this.currentChordInMeasureIndex.set(0);
+      this.currentBarCount.update(count => count + 1);
     }
     this.currentStep.set(nextStep);
     this.currentMeasureIndex.set(nextMeasureIndex);
@@ -518,21 +520,48 @@ export class StudioStateService implements OnDestroy {
     const ctx = this.getAudioContext();
     const now = ctx.currentTime;
     const track = this.drumTracks().find(item => item.id === type);
-    const volume = ((track?.volume ?? 0) / 100) * (type === 'kick' ? 0.75 : 0.5);
+    if (track?.muted) return;
+    const volume = ((track?.volume ?? 50) / 100) * (type === 'kick' ? 0.75 : 0.5);
     if (volume === 0) return;
+
+    const beatDurationSeconds = getBeatDurationSeconds(this.bpm());
+
     if (type === 'kick') {
       const osc = ctx.createOscillator(); const gain = ctx.createGain();
-      osc.frequency.setValueAtTime(120, now); osc.frequency.exponentialRampToValueAtTime(0.01, now + 0.15);
+      osc.frequency.setValueAtTime(120, now); osc.frequency.exponentialRampToValueAtTime(25, now + 0.15);
       gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.16);
-    } else {
-      const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate);
-      const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource(); noise.buffer = buffer;
-      const filter = ctx.createBiquadFilter(); filter.type = type === 'snare' ? 'highpass' : 'bandpass'; filter.frequency.value = type === 'snare' ? 1000 : 7000;
-      const gain = ctx.createGain(); gain.gain.setValueAtTime(volume * 0.6, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-      noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination); noise.start(now);
+      return;
     }
+
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * (type === 'crash' ? beatDurationSeconds : 0.2), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource(); noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    if (type === 'cowbell') {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = 'square'; osc.frequency.setValueAtTime(540, now);
+      gain.gain.setValueAtTime(volume * 0.45, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.13);
+      return;
+    }
+    filter.type = type === 'snare' || type === 'snareBrush' ? 'highpass' : 'bandpass';
+    filter.frequency.value = type === 'snareBrush' ? 650 : type === 'snare' ? 1000 : type === 'crash' ? 5500 : 7000;
+    const gain = ctx.createGain();
+    if (type === 'crash') {
+      gain.gain.setValueAtTime(volume * 0.42, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(beatDurationSeconds, 0.8));
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+      return;
+    }
+
+    gain.gain.setValueAtTime(volume * (type === 'snareBrush' ? 0.35 : 0.6), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination); noise.start(now);
   }
 
   private playSound(midiNotes: number | number[], block: boolean, durationMs: number): void {
@@ -553,5 +582,66 @@ export class StudioStateService implements OnDestroy {
   isMainBeatStep(stepIndex: number): boolean {
     const mainBeatStride = this.timeSignature() === '12/8' ? 3 : 4;
     return stepIndex % mainBeatStride === 0;
+  }
+
+  toggleDrums(): void { this.drumsEnabled.update(value => !value); }
+  toggleDrumStep(trackId: DrumType, stepIndex: number): void {
+    this.drumTracks.update(tracks => tracks.map(track => track.id === trackId
+      ? { ...track, steps: track.steps.map((step, index) => index === stepIndex ? !step : step) }
+      : track));
+  }
+  clearDrums(): void {
+    this.drumTracks.update(tracks => tracks.map(track => ({ ...track, steps: Array(this.meterStepCount()).fill(false) })));
+  }
+  setDrumVolume(change: DrumVolumeChange): void {
+    this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
+      ? { ...track, volume: Math.max(0, Math.min(100, change.volume)) }
+      : track));
+  }
+  setDrumMute(change: DrumMuteChange): void {
+    this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
+      ? { ...track, muted: change.muted }
+      : track));
+  }
+
+  setFill4Pattern(pattern: number): void { this.fill4Pattern.set(this.validFillPattern(pattern)); }
+  setFill8Pattern(pattern: number): void { this.fill8Pattern.set(this.validFillPattern(pattern)); }
+  setFill16Pattern(pattern: number): void { this.fill16Pattern.set(this.validFillPattern(pattern)); }
+
+  private validFillPattern(pattern: number): DrumFillPattern {
+    return pattern >= 0 && pattern <= 7 ? pattern as DrumFillPattern : 0;
+  }
+
+  getFillEvents(measureIndex: number): DrumFillEvent[] {
+    if (isFillBoundary(measureIndex, 16) && this.fill16Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill16Pattern());
+    if (isFillBoundary(measureIndex, 8) && this.fill8Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill8Pattern());
+    if (isFillBoundary(measureIndex, 4) && this.fill4Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill4Pattern());
+    return [];
+  }
+
+  private fillInstrumentMatchesTrack(instrument: DrumFillEvent['instrument'], trackId: DrumType): boolean {
+    return instrument === 'snare' ? trackId === 'snare' : instrument === 'snareBrush' ? trackId === 'snareBrush' : trackId === instrument;
+  }
+
+  private normalizeDrumTracks(tracks: DrumTrack[], meter: '4/4' | '12/8'): DrumTrack[] {
+    const expectedLength = meter === '12/8' ? 12 : 16;
+    const defaults: DrumTrack[] = [
+      { id: 'kick', name: 'Kick Drum', steps: Array(expectedLength).fill(false), volume: 75, muted: false },
+      { id: 'snare', name: 'Snare Drum', steps: Array(expectedLength).fill(false), volume: 50, muted: false },
+      { id: 'snareBrush', name: 'Brush Snare', steps: Array(expectedLength).fill(false), volume: 42, muted: false },
+      { id: 'hihatClosed', name: 'Closed Hi-Hat', steps: Array(expectedLength).fill(false), volume: 45, muted: false },
+      { id: 'hihatOpen', name: 'Open Hi-Hat', steps: Array(expectedLength).fill(false), volume: 50, muted: false },
+      { id: 'crash', name: 'Crash Cymbal', steps: Array(expectedLength).fill(false), volume: 55, muted: false },
+      { id: 'cowbell', name: 'Cowbell', steps: Array(expectedLength).fill(false), volume: 48, muted: false }
+    ];
+    return defaults.map(defaultTrack => {
+      const saved = tracks.find(track => track.id === defaultTrack.id);
+      if (!saved) return defaultTrack;
+      const steps = Array(expectedLength).fill(false);
+      saved.steps.forEach((active, index) => {
+        if (active) steps[Math.round(index * expectedLength / Math.max(saved.steps.length, 1)) % expectedLength] = true;
+      });
+      return { ...defaultTrack, ...saved, steps, muted: saved.muted === true };
+    });
   }
 }

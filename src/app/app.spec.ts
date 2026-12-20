@@ -6,6 +6,7 @@ import { appRoutes } from './app.routes';
 import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
 import { parseSongNotation, serializeSongNotation } from './song-notation';
 import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
+import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveFillLength } from './drum-groove';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
@@ -51,7 +52,7 @@ describe('Phase 1 routes and shared playback state', () => {
     const initialCount = studio.drumTracks().length;
     studio.toggleDrumStep('kick', 1);
     studio.setTimeSignature('12/8');
-    expect(initialCount).toBe(4);
+    expect(initialCount).toBe(7);
     expect(studio.meterStepCount()).toBe(12);
     expect(studio.drumTracks().every(track => track.steps.length === 12)).toBe(true);
   });
@@ -63,6 +64,8 @@ describe('Phase 1 routes and shared playback state', () => {
     studio.setTimeSignature('12/8');
     studio.currentStep.set(6);
     expect(studio.currentBeat()).toBe(2);
+    studio.currentBarCount.set(17);
+    expect(studio.currentBarCount()).toBe(17);
   });
 
   it('clamps tempo and supports ±10 BPM adjustments', () => {
@@ -311,7 +314,7 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(result.value.version).toBe(1);
       expect(result.value.title).toBe('Autumn Leaves');
       expect(result.value.notation.text).toContain('A:');
-      expect(result.value.drums.tracks).toHaveLength(4);
+      expect(result.value.drums.tracks).toHaveLength(7);
     }
   });
 
@@ -386,5 +389,41 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(result.value.notation.text).not.toContain('C | G');
       expect(result.warnings).toContain('notation.text differisce da notation.sections: sono state utilizzate le sezioni strutturate.');
     }
+  });
+
+  describe('Phase 5 regression coverage', () => {
+    it('includes crash, cowbell and brush tracks with mute migration defaults', () => {
+      const studio = TestBed.inject(StudioStateService);
+      expect(studio.drumTracks().map(track => track.id)).toEqual([
+        'kick', 'snare', 'snareBrush', 'hihatClosed', 'hihatOpen', 'crash', 'cowbell'
+      ]);
+      expect(studio.drumTracks().every(track => track.muted === false)).toBe(true);
+      studio.setDrumMute({ id: 'crash', muted: true });
+      expect(studio.drumTracks().find(track => track.id === 'crash')?.muted).toBe(true);
+    });
+
+    it('detects deterministic 4, 8 and 16 bar fill boundaries', () => {
+      expect([3, 7, 11, 15].every(index => isFillBoundary(index, 4))).toBe(true);
+      expect(isFillBoundary(3, 8)).toBe(false);
+      expect(isFillBoundary(7, 8)).toBe(true);
+      expect(isFillBoundary(15, 16)).toBe(true);
+    });
+
+    it('builds shared fill events for 4/4 and 12/8', () => {
+      expect(buildDrumFill('4/4', 1).every(event => event.step >= 0 && event.step < 16)).toBe(true);
+      expect(buildDrumFill('12/8', 3).every(event => event.step >= 0 && event.step < 12)).toBe(true);
+      expect(buildDrumFill('12/8', 3).some(event => event.step === 11)).toBe(true);
+    });
+
+    it('tracks crash timing in 4/4 and 12/8', () => {
+      expect(getBeatDurationSeconds(60)).toBe(1);
+      expect(getBeatDurationSeconds(72)).toBeCloseTo(0.833, 2);
+    });
+
+    it('calculates one-beat crash decay duration from BPM', () => {
+      expect(getBeatDurationSeconds(120)).toBe(0.5);
+      expect(getBeatDurationSeconds(60)).toBe(1);
+      expect(getBeatDurationSeconds(0)).toBe(0);
+    });
   });
 });

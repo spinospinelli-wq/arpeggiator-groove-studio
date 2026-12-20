@@ -18,5 +18,43 @@
     }
   </div>
   <button type="button" class="secondary" (click)="studio.clearDrums()">Reset beat</button>
-  <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" />
+  <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" (muteChange)="studio.setDrumMute($event)" />
+  <div class="fill-controls">
+    <label>4-bar fill
+      <select [value]="studio.fill4Pattern()" (change)="studio.setFill4Pattern(+$any($event.target).value)">
+        <option [value]="0">No fill</option>
+        <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
+        <option [value]="2">Double Kick / Snare-Kick Triplets</option>
+        <option [value]="3">Cowbell Build / Shuffle Accents</option>
+        <option [value]="4">Rock Tom Run / Galloping Kick</option>
+        <option [value]="5">Linear Snare / 12/8 Linear</option>
+        <option [value]="6">Bonham Stair / Cowbell Triplets</option>
+        <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
+      </select>
+    </label>
+    <label>8-bar fill
+      <select [value]="studio.fill8Pattern()" (change)="studio.setFill8Pattern(+$any($event.target).value)">
+        <option [value]="0">No fill</option>
+        <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
+        <option [value]="2">Double Kick / Snare-Kick Triplets</option>
+        <option [value]="3">Cowbell Build / Shuffle Accents</option>
+        <option [value]="4">Rock Tom Run / Galloping Kick</option>
+        <option [value]="5">Linear Snare / 12/8 Linear</option>
+        <option [value]="6">Bonham Stair / Cowbell Triplets</option>
+        <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
+      </select>
+    </label>
+    <label>16-bar fill
+      <select [value]="studio.fill16Pattern()" (change)="studio.setFill16Pattern(+$any($event.target).value)">
+        <option [value]="0">No fill</option>
+        <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
+        <option [value]="2">Double Kick / Snare-Kick Triplets</option>
+        <option [value]="3">Cowbell Build / Shuffle Accents</option>
+        <option [value]="4">Rock Tom Run / Galloping Kick</option>
+        <option [value]="5">Linear Snare / 12/8 Linear</option>
+        <option [value]="6">Bonham Stair / Cowbell Triplets</option>
+        <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
+      </select>
+    </label>
+  </div>
 </section>
