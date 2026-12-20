@@ -1,8 +1,27 @@
 <section class="view-card">
   <p class="eyebrow">Armonia</p><h2>Voicing e sintesi</h2>
+  <div class="key-controls">
+    <label>Tonica
+      <select [value]="studio.keyTonic()" (change)="studio.setKeyTonic($any($event.target).value)">
+        @for (tonic of ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B']; track tonic) {
+          <option [value]="tonic">{{ tonic }}</option>
+        }
+      </select>
+    </label>
+    <label>Modo
+      <select [value]="studio.keyMode()" (change)="studio.setKeyMode($any($event.target).value)">
+        <option value="major">Maggiore</option>
+        <option value="minor">Minore</option>
+      </select>
+    </label>
+  </div>
   <label class="check-row">
     <input type="checkbox" [checked]="studio.simplifiedJazzVoicing()" (change)="studio.simplifiedJazzVoicing.set($any($event.target).checked)" />
     <span><strong>Voicing jazz semplificato</strong><small>Omette la fondamentale negli accordi 7♭9.</small></span>
+  </label>
+  <label class="check-row">
+    <input type="checkbox" [checked]="studio.omitChordRoot()" (change)="studio.omitChordRoot.set($any($event.target).checked)" />
+    <span><strong>Ometti fondamentale</strong><small>Basso in slash-bass o tonica; le voci superiori non duplicano la fondamentale.</small></span>
   </label>
   <label>Forma d'onda
     <select [value]="studio.waveform()" (change)="studio.waveform.set($any($event.target).value)">
@@ -18,10 +37,12 @@
 </section>
 <div class="chord-dictionary" aria-label="Accordi riconosciuti">
     <p><strong>Accordi riconosciuti</strong></p>
-    @for (item of studio.parsedChordSymbols(); track item.symbol) {
+    @for (item of studio.harmonyAnalysis(); track item.symbol) {
       <div class="chord-detail">
-        <span>{{ item.symbol }}</span>
-        <small>{{ item.parsed.root }} · {{ item.parsed.qualityCode || 'major' }}@if (item.parsed.slashBass) { · basso {{ item.parsed.slashBass }} }</small>
+        <span>{{ item.symbol }} · {{ item.analysis.romanNumeral }}</span>
+        @if (item.analysis.secondaryDominant) { <small>{{ item.analysis.secondaryDominant }}</small> }
+        @if (item.analysis.slashBassNotation) { <small>slash /{{ item.analysis.slashBassNotation }}</small> }
+        <small>rel. {{ item.analysis.relativeKey }} · {{ item.analysis.accidentals }}</small>
       </div>
     }
   </div>

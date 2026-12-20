@@ -3,6 +3,7 @@ import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mi
 import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
 import { parseSongNotation } from './song-notation';
 import { AgSongFile, parseAgSongJson, serializeAgSong } from './song-file';
+import { analyzeChordInKey, buildBassVoicing, formatKey, parseKey } from './harmony-analysis';
 
 export interface Preset { label: string; code: string; }
 export interface Measure { chords: string[]; }
@@ -180,6 +181,9 @@ export class StudioStateService implements OnDestroy {
   subdivision = signal(8);
   playbackStyle = signal('block');
   simplifiedJazzVoicing = signal(false);
+  omitChordRoot = signal(false);
+  // Descriptive alias for saved/exported code and external callers.
+  bassVoicingOmitRoot = this.omitChordRoot;
   waveform = signal<OscillatorType>('sawtooth');
   filterCutoff = signal(2500);
   gateLength = signal(80);
@@ -226,6 +230,25 @@ export class StudioStateService implements OnDestroy {
     const symbols = this.parsedMeasures().flatMap(measure => measure.chords);
     return [...new Set(symbols)].map(symbol => ({ symbol, parsed: parseChordSymbol(symbol) }));
   });
+  harmonyAnalysis = computed(() => this.parsedChordSymbols().map(item => ({
+    symbol: item.symbol,
+    analysis: analyzeChordInKey(item.symbol, this.key())
+  })));
+  activeChordHarmony = computed(() => {
+    const measures = this.expandedMeasures();
+    if (!measures.length) return null;
+    const measureIndex = this.isPlaying()
+      ? this.currentMeasureIndex() % measures.length
+      : 0;
+    const measure = measures[measureIndex];
+    if (!measure.chords.length) return null;
+    const chordIndex = this.isPlaying()
+      ? this.currentChordInMeasureIndex() % measure.chords.length
+      : 0;
+    const symbol = measure.chords[chordIndex];
+    return { symbol, ...analyzeChordInKey(symbol, this.key()) };
+  });
+
   meterStepCount = computed(() => this.timeSignature() === '12/8' ? 12 : 16);
   activeChordDisplay = computed(() => {
     if (!this.isPlaying()) return 'Pronto';
@@ -258,7 +281,9 @@ export class StudioStateService implements OnDestroy {
     const preferFlat = chordUsesFlats(chordSymbol);
     const notes = this.isPlaying() && this.activeMidiNotes().length
       ? this.activeMidiNotes()
-      : parseChord(chordSymbol, this.simplifiedJazzVoicing());
+      : this.omitChordRoot()
+        ? buildBassVoicing(chordSymbol, this.key(), true)
+        : parseChord(chordSymbol, this.simplifiedJazzVoicing());
     return midiNoteNames(notes, preferFlat, true);
   });
 
@@ -277,9 +302,7 @@ export class StudioStateService implements OnDestroy {
       this.drumTracks();
       this.volume();
       this.playbackStyle();
-      this.fill4Pattern();
-      this.fill8Pattern();
-      this.fill16Pattern();
+      this.omitChordRoot();
     });
   }
 
@@ -290,11 +313,24 @@ export class StudioStateService implements OnDestroy {
 
   setTitle(title: string): void { this.title.set(title); }
   setKey(key: string): void { this.key.set(key.trim() || 'C'); }
+  setKeyTonic(tonic: string): void {
+    const parsed = parseKey(this.key());
+    const normalized = tonic.replace('♭', 'b').replace('♯', '#');
+    this.key.set(`${normalized}${parsed.mode === 'minor' ? 'm' : ''}`);
+  }
+  setKeyMode(mode: 'major' | 'minor'): void {
+    const parsed = parseKey(this.key());
+    this.key.set(`${parsed.tonic}${mode === 'minor' ? 'm' : ''}`);
+  }
+  keyMode = () => parseKey(this.key()).mode;
+  keyTonic = () => parseKey(this.key()).tonic;
+  harmonyForChord = (chordSymbol: string) => analyzeChordInKey(chordSymbol, this.key());
 
   newSong(): void {
     this.stopPlayback();
     this.title.set('Canzone senza titolo');
     this.key.set('C');
+    this.omitChordRoot.set(false);
     this.bpm.set(120);
     this.setTimeSignature('4/4');
     this.chordProgressionStr.set('C | C | C | C');
@@ -322,6 +358,7 @@ export class StudioStateService implements OnDestroy {
       this.fill8Pattern.set(this.validFillPattern(song.drums.fill.fill8Pattern ?? 0));
       this.fill16Pattern.set(this.validFillPattern(song.drums.fill.fill16Pattern ?? 0));
     }
+    this.omitChordRoot.set(song.mixer.omitRoot === true);
   }
 
   parseAndApplySong(source: string): { ok: boolean; warnings: string[]; errors: string[] } {
@@ -342,6 +379,7 @@ export class StudioStateService implements OnDestroy {
       drumTracks: this.drumTracks(),
       volume: this.volume(),
       playbackStyle: this.playbackStyle(),
+      omitRoot: this.omitChordRoot(),
       fill: {
         fill4Pattern: this.fill4Pattern(),
         fill8Pattern: this.fill8Pattern(),
@@ -463,8 +501,9 @@ export class StudioStateService implements OnDestroy {
     const isSynthTick = barStep % synthStride === 0;
     const chordIndex = Math.min(chords.length - 1, Math.floor(synthPosition * chords.length / synthPositions));
     this.currentChordInMeasureIndex.set(chordIndex);
-    const midiNotes = parseChord(chords[chordIndex], this.simplifiedJazzVoicing());
-    this.activeMidiNotes.set(midiNotes);
+    const midiNotes = this.omitChordRoot()
+      ? buildBassVoicing(chords[chordIndex], this.key(), true)
+      : parseChord(chords[chordIndex], this.simplifiedJazzVoicing());
 
     const ticksPerDrumStep = totalTicks / this.meterStepCount();
     const drumStep = Math.floor(barStep / ticksPerDrumStep);

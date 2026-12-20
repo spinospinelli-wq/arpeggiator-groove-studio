@@ -28,6 +28,7 @@ export interface AgSongFile {
   mixer: {
     volume: number;
     playbackStyle: string;
+    omitRoot?: boolean;
   };
 }
 
@@ -41,6 +42,7 @@ export interface AgSongState {
   drumTracks: DrumTrack[];
   volume: number;
   playbackStyle: string;
+  omitRoot?: boolean;
   fill?: {
     fill4Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
     fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -86,7 +88,8 @@ export function createAgSongFile(state: AgSongState): AgSongFile {
     },
     mixer: {
       volume: state.volume,
-      playbackStyle: state.playbackStyle
+      playbackStyle: state.playbackStyle,
+      omitRoot: state.omitRoot === true
     }
   };
 }
@@ -214,6 +217,7 @@ export function parseAgSongJson(source: string): SongFileParseResult {
   const playbackStyle = typeof mixerRaw['playbackStyle'] === 'string'
     ? mixerRaw['playbackStyle']
     : 'block';
+  const omitRoot = mixerRaw['omitRoot'] === true;
 
   return {
     ok: true,
@@ -237,7 +241,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       },
       mixer: {
         volume,
-        playbackStyle
+        playbackStyle,
+        omitRoot
       }
     }
   };

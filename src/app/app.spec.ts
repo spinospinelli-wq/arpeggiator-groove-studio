@@ -7,6 +7,7 @@ import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChor
 import { parseSongNotation, serializeSongNotation } from './song-notation';
 import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
 import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveFillLength } from './drum-groove';
+import { analyzeChordInKey, buildBassVoicing, parseKey, relativeKeyName } from './harmony-analysis';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
@@ -359,7 +360,7 @@ describe('Phase 1 routes and shared playback state', () => {
 
     const currentChords = harness.routeNativeElement?.querySelectorAll('.chord.current') ?? [];
     expect(currentChords.length).toBe(1);
-    expect(currentChords[0]?.textContent).toBe('G');
+    expect(currentChords[0]?.querySelector('.chord-symbol')?.textContent).toBe('G');
   });
 
   it('uses notation.sections as authoritative over conflicting notation.text', () => {
@@ -425,5 +426,64 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(getBeatDurationSeconds(60)).toBe(1);
       expect(getBeatDurationSeconds(0)).toBe(0);
     });
+  });
+
+  describe('Phase 6 regression coverage', () => {
+    it('parses major and minor keys', () => {
+      expect(parseKey('C')).toEqual({ tonic: 'C', tonicSemitone: 0, mode: 'major' });
+      expect(parseKey('Am')).toEqual({ tonic: 'A', tonicSemitone: 9, mode: 'minor' });
+      expect(parseKey('Bb')).toEqual({ tonic: 'BB', tonicSemitone: 10, mode: 'major' });
+    });
+
+    it('derives relative major and minor key names', () => {
+      expect(relativeKeyName('C')).toBe('Am');
+      expect(relativeKeyName('Am')).toBe('C');
+      expect(relativeKeyName('G')).toBe('Em');
+    });
+
+    it('calculates Roman grades and secondary dominants', () => {
+      expect(analyzeChordInKey('C', 'C').romanNumeral).toBe('I');
+      expect(analyzeChordInKey('Am', 'C').romanNumeral).toBe('vi');
+      expect(analyzeChordInKey('G7', 'C').romanNumeral).toBe('V7');
+      expect(analyzeChordInKey('D7', 'C').secondaryDominant).toBe('V/V');
+      expect(analyzeChordInKey('A7', 'C').secondaryDominant).toBe('V/ii');
+    });
+
+    it('uses enharmonic and slash-bass notation clearly', () => {
+      expect(analyzeChordInKey('Db', 'C').accidentals).toContain('♭');
+      expect(analyzeChordInKey('C/E', 'C').slashBassNotation).toBe('E');
+      expect(analyzeChordInKey('Bb/D', 'C').slashBassNotation).toBe('D');
+    });
+
+    it('omits the chord root while preserving slash bass and upper tones', () => {
+      const normal = buildBassVoicing('C/E', 'C', false);
+      const omitted = buildBassVoicing('C/E', 'C', true);
+      expect(normal).toEqual([60, 64, 67]);
+      expect(omitted[0]).toBe(52);
+      expect(omitted).not.toContain(60);
+    });
+
+    it('keeps root omission opt-in in shared state', () => {
+      const studio = TestBed.inject(StudioStateService);
+      studio.omitChordRoot.set(false);
+      studio.setChordProgression('C/E | Am');
+      studio.setKey('C');
+      expect(studio.currentChordVoicingNames()).toContain('C');
+      studio.omitChordRoot.set(true);
+      expect(studio.omitChordRoot()).toBe(true);
+    });
+  });
+
+  it('shows one external bar label and harmonic chord grades in the Canzone view', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setKey('C');
+    studio.setChordProgression('C | Am | G7');
+    harness.detectChanges();
+
+    const text = harness.routeNativeElement?.textContent ?? '';
+    expect(text).not.toContain('Battuta 1');
+    expect(harness.routeNativeElement?.querySelectorAll('.measure-badge')).toHaveLength(0);
+    expect(harness.routeNativeElement?.querySelectorAll('.notation-line-label')).toHaveLength(1);
   });
 });

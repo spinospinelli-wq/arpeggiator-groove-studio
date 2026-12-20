@@ -112,7 +112,8 @@ export class LibraryComponent {
       drumsEnabled: this.studio.drumsEnabled(),
       drumTracks: this.studio.drumTracks(),
       volume: this.studio.volume(),
-      playbackStyle: this.studio.playbackStyle()
+      playbackStyle: this.studio.playbackStyle(),
+      omitRoot: this.studio.omitChordRoot()
     });
   }
 }
