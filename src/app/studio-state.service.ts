@@ -309,11 +309,15 @@ export class StudioStateService implements OnDestroy {
       ? buildBassVoicing(chordSymbol, this.key(), true)
       : parseChord(chordSymbol, this.simplifiedJazzVoicing());
     const keySpelling = this.key();
+    const parsedKey = parseKey(keySpelling);
+    const flatKeyTonics = parsedKey.mode === 'major'
+      ? ['F', 'BB', 'EB', 'AB', 'DB', 'GB', 'CB']
+      : ['D', 'G', 'C', 'F', 'BB', 'EB', 'AB'];
     const preferFlat = /[b♭]/.test(keySpelling)
       ? true
       : /[#♯]/.test(keySpelling)
         ? false
-        : chordUsesFlats(chordSymbol);
+        : flatKeyTonics.includes(parsedKey.tonic) || chordUsesFlats(chordSymbol);
     const activeClasses = new Set(activeNotes.map(note => ((note % 12) + 12) % 12));
     const activeNames = midiNoteNames(activeNotes, preferFlat, true);
     const omittedNames = midiNoteNames(

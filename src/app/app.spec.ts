@@ -570,4 +570,15 @@ describe('Phase 1 routes and shared playback state', () => {
     studio.setChordProgression('Bb');
     expect(studio.harmonyAnalysis()[0].notes).toEqual(['A♯', 'D', 'F']);
   });
+
+  it('uses the flat notes in F tonality for F7 and C7', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setKey('F');
+    studio.setChordProgression('F7 | C7');
+
+    expect(studio.harmonyAnalysis().map(chord => chord.notes)).toEqual([
+      ['F', 'A', 'C', 'E♭'],
+      ['C', 'E', 'G', 'B♭']
+    ]);
+  });
 });
