@@ -54,6 +54,8 @@ export function relativeKeyName(key: string): string {
 }
 
 interface ChordParts { root: string; rootSemitone: number; qualityCode: string; slashBass: string | null; }
+const LETTER_INDEX: Record<string, number> = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+const ROMAN_DEGREES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 function parseChordParts(chordSymbol: string): ChordParts {
   const match = chordSymbol.trim().match(/^([A-Ga-g][#b]?)(.*)$/);
@@ -91,57 +93,66 @@ export function analyzeChordInKey(chordSymbol: string, key: string): HarmonyAnal
   const degreeIntervals = keyData.mode === 'major'
     ? [0, 2, 4, 5, 7, 9, 11]
     : [0, 2, 3, 5, 7, 8, 10];
-  const majorNames = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-  const minorNames = ['i', 'ii', 'III', 'iv', 'v', 'VI', 'VII'];
-  const diatonicQuality = keyData.mode === 'major'
-    ? ['', 'm', 'm', '', '', 'm', 'dim']
-    : ['m', 'dim', '', 'm', 'm', '', ''];
-  const relative = (chord.rootSemitone - keyData.tonicSemitone + 12) % 12;
-  const degreeIndex = degreeIntervals.indexOf(relative);
-  let romanNumeral = '';
+  const scaleDegree = (note: string, semitone: number): { index: number; accidental: string } => {
+    const tonicLetter = keyData.tonic[0];
+    const noteLetter = note[0];
+    const index = (LETTER_INDEX[noteLetter] - LETTER_INDEX[tonicLetter] + 7) % 7;
+    const expected = (keyData.tonicSemitone + degreeIntervals[index]) % 12;
+    const delta = ((semitone - expected + 6) % 12) - 6;
+    if (delta === 0) return { index, accidental: '' };
+    if (delta === 1) return { index, accidental: '#' };
+    if (delta === -1) return { index, accidental: 'b' };
 
-  if (degreeIndex >= 0) {
-    let degree = keyData.mode === 'major' ? majorNames[degreeIndex] : minorNames[degreeIndex];
-    if (keyData.mode === 'major') {
-      if (diatonicQuality[degreeIndex] === 'm') degree = degree.toLowerCase();
-      if (diatonicQuality[degreeIndex] === 'dim') degree = degree.toLowerCase() + '°';
-    } else if (diatonicQuality[degreeIndex] === 'dim') {
-      degree = degree.toLowerCase() + '°';
-    }
-
-    if (chord.qualityCode === 'dim7') degree = degree.replace('°', '') + '°7';
-    else if (chord.qualityCode === 'm7b5') degree = degree.replace('°', '') + 'ø7';
-    else if (chord.qualityCode === 'maj7') degree += 'maj7';
-    else if (['m7', 'min7', '7', '9', 'm9', 'maj9', '6', 'm6', 'min6'].includes(chord.qualityCode)) {
-      degree += chord.qualityCode.includes('maj') ? 'maj7' : chord.qualityCode.includes('m') && !chord.qualityCode.includes('maj') ? '7' : chord.qualityCode.endsWith('9') ? '9' : chord.qualityCode.endsWith('6') ? '6' : '7';
-    }
-    romanNumeral = degree;
-  } else {
-    romanNumeral = '—';
+    const closest = degreeIntervals
+      .map((interval, degreeIndex) => ({ degreeIndex, distance: (((semitone - keyData.tonicSemitone - interval + 6) % 12) + 12) % 12 - 6 }))
+      .sort((a, b) => Math.abs(a.distance) - Math.abs(b.distance))[0];
+    return { index: closest.degreeIndex, accidental: closest.distance > 0 ? '#' : 'b' };
+  };
+  const quality = chord.qualityCode;
+  const isMinor = ['m', 'm6', 'm7', 'm9', 'min', 'min6', 'min7'].includes(quality);
+  const isDiminished = ['dim', 'dim7', 'm7b5', 'ø', 'ø7'].includes(quality);
+  const suffix = quality === 'dim7' ? '°7'
+    : quality === 'dim' ? '°'
+      : quality === 'm7b5' ? 'ø7'
+        : quality === 'maj7' ? 'maj7'
+          : quality === 'maj9' ? 'maj9'
+            : quality === 'm7' || quality === 'min7' ? '7'
+              : quality === 'm9' ? '9'
+                : quality === 'm6' || quality === 'min6' ? '6'
+                  : quality === 'm' || quality === 'min' ? ''
+                    : quality === '7b9' ? '7♭9'
+                      : quality === 'dom7' || quality === '7' ? '7'
+                        : ['6', '9', 'add9', 'sus2', 'sus4', '5'].includes(quality) ? quality
+                          : '';
+  const rootDegree = scaleDegree(chord.root, chord.rootSemitone);
+  const rootRoman = ROMAN_DEGREES[rootDegree.index];
+  const romanBase = `${rootDegree.accidental}${isMinor || isDiminished ? rootRoman.toLowerCase() : rootRoman}`;
+  let romanNumeral = `${romanBase}${suffix}`;
+  if (chord.slashBass) {
+    const bassSemitone = NOTE_SEMITONES[chord.slashBass] ?? 0;
+    const bassDegree = scaleDegree(chord.slashBass, bassSemitone);
+    romanNumeral += `/${bassDegree.accidental}${bassDegree.index + 1}`;
   }
-
   let secondaryDominant: string | null = null;
   if (['7', 'dom7', '9', '7b9'].includes(chord.qualityCode)) {
     const targetSemitone = (chord.rootSemitone - 7 + 12) % 12;
     const targetRelative = (targetSemitone - keyData.tonicSemitone + 12) % 12;
     const targetDegree = degreeIntervals.indexOf(targetRelative);
     if (targetDegree >= 0) {
+      const diatonicQuality = keyData.mode === 'major'
+        ? ['', 'm', 'm', '', '', 'm', 'dim']
+        : ['m', 'dim', '', 'm', 'm', '', ''];
       let targetName = keyData.mode === 'major'
-        ? majorNames[targetDegree]
-        : minorNames[targetDegree];
-      if (keyData.mode === 'major' && diatonicQuality[targetDegree] !== '') {
-        targetName = targetName.toLowerCase();
-      }
+        ? ROMAN_DEGREES[targetDegree]
+        : ['i', 'ii', 'III', 'iv', 'v', 'VI', 'VII'][targetDegree];
+      if (keyData.mode === 'major' && diatonicQuality[targetDegree] !== '') targetName = targetName.toLowerCase();
       secondaryDominant = `V/${targetName}`;
     }
   }
 
   const preferFlats = preferFlatNames(key) || chord.root.endsWith('B') || chord.slashBass?.endsWith('B') === true;
   const rootName = preferFlats ? FLAT_NAMES[chord.rootSemitone] : SHARP_NAMES[chord.rootSemitone];
-  let accidentals = '';
-  if (degreeIndex < 0) {
-    accidentals = relative > 6 ? `♭${7 - relative}` : `♯${relative}`;
-  }
+  const accidentals = rootDegree.accidental === 'b' ? '♭' : rootDegree.accidental === '#' ? '♯' : '';
 
   return {
     romanNumeral,

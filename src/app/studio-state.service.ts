@@ -3,14 +3,14 @@ import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mi
 import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
 import { parseSongNotation } from './song-notation';
 import { AgSongFile, parseAgSongJson, serializeAgSong } from './song-file';
-import { analyzeChordInKey, buildBassVoicing, formatKey, parseKey } from './harmony-analysis';
+import { analyzeChordInKey, buildBassVoicing, formatDisplayNote, formatKey, parseKey } from './harmony-analysis';
 
 export interface Preset { label: string; code: string; }
 export interface Measure { chords: string[]; }
 
 const NOTE_TO_SEMITONE: Record<string, number> = {
   C: 0, 'B#': 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4,
-  'F#': 5, F: 5, 'E#': 5, GB: 6, G: 7, 'G#': 8, AB: 8,
+  F: 5, 'E#': 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8,
   A: 9, 'A#': 10, BB: 10, B: 11, CB: 11
 };
 
@@ -190,7 +190,7 @@ function loadFillPattern(key: 'fill4Pattern' | 'fill8Pattern' | 'fill16Pattern',
 
 @Injectable({ providedIn: 'root' })
 export class StudioStateService implements OnDestroy {
-  chordProgressionStr = signal('F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |');
+  chordProgressionStr = signal('F7 | F7 | F7 | F7 | Bb7 | Bb7 | F7 | F7 | C7 | Bb7 | F7 | C7 |');
   bpm = signal(120);
   timeSignature = signal<'4/4' | '12/8'>('4/4');
   subdivision = signal(8);
@@ -231,7 +231,7 @@ export class StudioStateService implements OnDestroy {
   recentSessions = signal<RecentSession[]>(this.loadRecentSessions());
 
   presets: Preset[] = [
-    { label: 'Blues in F', code: 'F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |' },
+    { label: 'Blues in F', code: 'F7 | F7 | F7 | F7 | Bb7 | Bb7 | F7 | F7 | C7 | Bb7 | F7 | C7 |' },
     { label: 'Pop Standard', code: 'C | Am | F | G G7' },
     { label: 'Jazz ii-V-I', code: 'Dm7 G7 | Cmaj7 | Dm7 G7 | Cmaj7' },
     { label: 'Quick Turnaround', code: 'C Am | F G | C Am | F G7' },
@@ -247,7 +247,8 @@ export class StudioStateService implements OnDestroy {
   });
   harmonyAnalysis = computed(() => this.parsedChordSymbols().map(item => ({
     symbol: item.symbol,
-    analysis: analyzeChordInKey(item.symbol, this.key())
+    analysis: analyzeChordInKey(item.symbol, this.key()),
+    notes: this.chordNoteDisplay(item.symbol)
   })));
   activeChordHarmony = computed(() => {
     const measures = this.expandedMeasures();
@@ -302,6 +303,27 @@ export class StudioStateService implements OnDestroy {
     return midiNoteNames(notes, preferFlat, true);
   });
 
+  private chordNoteDisplay(chordSymbol: string): string[] {
+    const sourceNotes = parseChord(chordSymbol);
+    const activeNotes = this.omitChordRoot()
+      ? buildBassVoicing(chordSymbol, this.key(), true)
+      : parseChord(chordSymbol, this.simplifiedJazzVoicing());
+    const keySpelling = this.key();
+    const preferFlat = /[b♭]/.test(keySpelling)
+      ? true
+      : /[#♯]/.test(keySpelling)
+        ? false
+        : chordUsesFlats(chordSymbol);
+    const activeClasses = new Set(activeNotes.map(note => ((note % 12) + 12) % 12));
+    const activeNames = midiNoteNames(activeNotes, preferFlat, true);
+    const omittedNames = midiNoteNames(
+      sourceNotes.filter(note => !activeClasses.has(((note % 12) + 12) % 12)),
+      preferFlat,
+      true
+    ).map(note => `(${note})`);
+    return [...activeNames, ...omittedNames];
+  }
+
   private audioCtx: AudioContext | null = null;
   private timerId: number | null = null;
   private recoveryTimer: number | null = null;
@@ -342,7 +364,7 @@ export class StudioStateService implements OnDestroy {
     this.key.set(`${parsed.tonic}${mode === 'minor' ? 'm' : ''}`);
   }
   keyMode = () => parseKey(this.key()).mode;
-  keyTonic = () => parseKey(this.key()).tonic;
+  keyTonic = () => formatDisplayNote(parseKey(this.key()).tonic);
   harmonyForChord = (chordSymbol: string) => analyzeChordInKey(chordSymbol, this.key());
 
   newSong(): void {

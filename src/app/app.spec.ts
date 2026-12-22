@@ -30,6 +30,20 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Drum sequencer');
   });
 
+  it('keeps the selected tonic visible after navigating away from Harmony and back', async () => {
+    const harness = await RouterTestingHarness.create('/harmony');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setKeyTonic('F♯');
+
+    await harness.navigateByUrl('/song');
+    await harness.navigateByUrl('/harmony');
+    harness.detectChanges();
+
+    expect(studio.key()).toBe('F#');
+    expect(studio.keyTonic()).toBe('F♯');
+    expect(harness.routeNativeElement?.querySelector('select')?.value).toBe('F♯');
+  });
+
   it('keeps selected fill patterns when navigating away from and back to Groove', async () => {
     const harness = await RouterTestingHarness.create('/groove');
     const studio = TestBed.inject(StudioStateService);
@@ -232,7 +246,7 @@ describe('Phase 1 routes and shared playback state', () => {
   it('includes the requested Blues in F progression', () => {
     const studio = TestBed.inject(StudioStateService);
     const preset = studio.presets.find(item => item.label === 'Blues in F');
-    const expected = 'F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |';
+    const expected = 'F7 | F7 | F7 | F7 | Bb7 | Bb7 | F7 | F7 | C7 | Bb7 | F7 | C7 |';
     expect(preset?.code).toBe(expected);
     expect(studio.chordProgressionStr()).toBe(expected);
   });
@@ -478,6 +492,11 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(analyzeChordInKey('C', 'C').romanNumeral).toBe('I');
       expect(analyzeChordInKey('Am', 'C').romanNumeral).toBe('vi');
       expect(analyzeChordInKey('G7', 'C').romanNumeral).toBe('V7');
+      expect(analyzeChordInKey('Bb', 'C').romanNumeral).toBe('bVII');
+      expect(analyzeChordInKey('F#', 'C').romanNumeral).toBe('#IV');
+      expect(analyzeChordInKey('Eb7', 'C').romanNumeral).toBe('bIII7');
+      expect(analyzeChordInKey('C/G', 'C').romanNumeral).toBe('I/5');
+      expect(analyzeChordInKey('C/E', 'C').romanNumeral).toBe('I/3');
       expect(analyzeChordInKey('D7', 'C').secondaryDominant).toBe('V/V');
       expect(analyzeChordInKey('A7', 'C').secondaryDominant).toBe('V/ii');
     });
@@ -529,6 +548,26 @@ describe('Phase 1 routes and shared playback state', () => {
 
     const labels = Array.from(harness.routeNativeElement?.querySelectorAll('.measure-harmony') ?? [])
       .map(label => label.textContent?.trim());
-    expect(labels).toEqual(['I', 'vi', 'V7', 'V/V', 'IV · V7']);
+    expect(labels).toEqual(['I', 'vi', 'V7', 'II7', 'IV · V7']);
+  });
+
+  it('shows chord tones and parenthesizes tones omitted from the Harmony voicing', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('C7b9');
+    studio.simplifiedJazzVoicing.set(true);
+    expect(studio.harmonyAnalysis()[0].notes).toContain('(C)');
+    expect(studio.harmonyAnalysis()[0].notes).toContain('E');
+    expect(studio.harmonyAnalysis()[0].notes).not.toContain('C');
+  });
+
+  it('spells Harmony chord tones according to the tonic accidental', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setKey('Bb');
+    studio.setChordProgression('F#');
+    expect(studio.harmonyAnalysis()[0].notes).toEqual(['G♭', 'B♭', 'D♭']);
+
+    studio.setKey('F#');
+    studio.setChordProgression('Bb');
+    expect(studio.harmonyAnalysis()[0].notes).toEqual(['A♯', 'D', 'F']);
   });
 });

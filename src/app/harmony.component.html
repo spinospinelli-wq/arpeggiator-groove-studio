@@ -2,14 +2,14 @@
   <p class="eyebrow">Armonia</p><h2>Voicing e sintesi</h2>
   <div class="key-controls">
     <label>Tonica
-      <select [value]="studio.keyTonic()" (change)="studio.setKeyTonic($any($event.target).value)">
+      <select [ngModel]="studio.keyTonic()" (ngModelChange)="studio.setKeyTonic($event)">
         @for (tonic of ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B']; track tonic) {
           <option [value]="tonic">{{ tonic }}</option>
         }
       </select>
     </label>
     <label>Modo
-      <select [value]="studio.keyMode()" (change)="studio.setKeyMode($any($event.target).value)">
+      <select [ngModel]="studio.keyMode()" (ngModelChange)="studio.setKeyMode($event)">
         <option value="major">Maggiore</option>
         <option value="minor">Minore</option>
       </select>
@@ -39,10 +39,9 @@
     <p><strong>Accordi riconosciuti</strong></p>
     @for (item of studio.harmonyAnalysis(); track item.symbol) {
       <div class="chord-detail">
-        <span>{{ item.symbol }} · {{ item.analysis.romanNumeral }}</span>
-        @if (item.analysis.secondaryDominant) { <small>{{ item.analysis.secondaryDominant }}</small> }
-        @if (item.analysis.slashBassNotation) { <small>slash /{{ item.analysis.slashBassNotation }}</small> }
-        <small>rel. {{ item.analysis.relativeKey }} · {{ item.analysis.accidentals }}</small>
+        <span>{{ item.symbol }}</span>
+        <small>{{ item.analysis.romanNumeral }}</small>
+        <small class="chord-notes" aria-label="Note dell'accordo">{{ item.notes.join(' · ') }}</small>
       </div>
     }
   </div>

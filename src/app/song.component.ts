@@ -60,13 +60,7 @@ export class SongComponent {
 
   getMeasureHarmonyLabel(chords: string[]): string {
     return chords
-      .map(chord => {
-        const analysis = this.studio.harmonyForChord(chord);
-        const secondaryDominant = analysis.secondaryDominant;
-        return secondaryDominant && secondaryDominant !== 'V/I' && secondaryDominant !== 'V/i'
-          ? secondaryDominant
-          : analysis.romanNumeral;
-      })
+      .map(chord => this.studio.harmonyForChord(chord).romanNumeral)
       .join(' · ');
   }
 
