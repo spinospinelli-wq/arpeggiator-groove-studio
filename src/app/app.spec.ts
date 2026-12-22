@@ -30,6 +30,23 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Drum sequencer');
   });
 
+  it('keeps selected fill patterns when navigating away from and back to Groove', async () => {
+    const harness = await RouterTestingHarness.create('/groove');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setFill4Pattern(3);
+    studio.setFill8Pattern(5);
+
+    await harness.navigateByUrl('/song');
+    await harness.navigateByUrl('/groove');
+    harness.detectChanges();
+
+    expect(studio.fill4Pattern()).toBe(3);
+    expect(studio.fill8Pattern()).toBe(5);
+    const selects = harness.routeNativeElement?.querySelectorAll('select');
+    expect(selects?.[0].value).toBe('3');
+    expect(selects?.[1].value).toBe('5');
+  });
+
   it('falls back from unknown routes to song', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/not-a-view');
@@ -408,6 +425,14 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(isFillBoundary(3, 8)).toBe(false);
       expect(isFillBoundary(7, 8)).toBe(true);
       expect(isFillBoundary(15, 16)).toBe(true);
+    });
+
+    it('produces fill events at later boundaries for songs shorter than the fill interval', () => {
+      const studio = TestBed.inject(StudioStateService);
+      studio.setFill4Pattern(0);
+      studio.setFill8Pattern(2);
+      expect(studio.getFillEvents(3)).toEqual([]);
+      expect(studio.getFillEvents(7)).toEqual(buildDrumFill('4/4', 2));
     });
 
     it('builds shared fill events for 4/4 and 12/8', () => {

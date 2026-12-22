@@ -173,6 +173,21 @@ export interface RecentSession {
   song: AgSongFile;
 }
 
+const FILL_SETTINGS_STORAGE_KEY = 'agsong.drum-fills.v1';
+
+function loadFillPattern(key: 'fill4Pattern' | 'fill8Pattern' | 'fill16Pattern', fallback: DrumFillPattern): DrumFillPattern {
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const saved = JSON.parse(localStorage.getItem(FILL_SETTINGS_STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+    const value = saved[key];
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 7
+      ? value as DrumFillPattern
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class StudioStateService implements OnDestroy {
   chordProgressionStr = signal('F | Bb | F | Eb7');
@@ -199,9 +214,9 @@ export class StudioStateService implements OnDestroy {
     { id: 'cowbell', name: 'Cowbell', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], volume: 48, muted: false }
   ]);
   // Independent fill pattern selection
-  fill4Pattern = signal<DrumFillPattern>(1);
-  fill8Pattern = signal<DrumFillPattern>(0);
-  fill16Pattern = signal<DrumFillPattern>(0);
+  fill4Pattern = signal<DrumFillPattern>(loadFillPattern('fill4Pattern', 1));
+  fill8Pattern = signal<DrumFillPattern>(loadFillPattern('fill8Pattern', 0));
+  fill16Pattern = signal<DrumFillPattern>(loadFillPattern('fill16Pattern', 0));
 
   isPlaying = signal(false);
   currentMeasureIndex = signal(0);
@@ -303,6 +318,10 @@ export class StudioStateService implements OnDestroy {
       this.volume();
       this.playbackStyle();
       this.omitChordRoot();
+      this.fill4Pattern();
+      this.fill8Pattern();
+      this.fill16Pattern();
+      this.persistFillPatterns();
     });
   }
 
@@ -426,6 +445,17 @@ export class StudioStateService implements OnDestroy {
     }, 500);
   }
 
+  private persistFillPatterns(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(FILL_SETTINGS_STORAGE_KEY, JSON.stringify({
+        fill4Pattern: this.fill4Pattern(),
+        fill8Pattern: this.fill8Pattern(),
+        fill16Pattern: this.fill16Pattern()
+      }));
+    } catch {}
+  }
+
   setTempo(value: number): void {
     if (!Number.isFinite(value)) return;
     this.bpm.set(Math.max(40, Math.min(240, Math.round(value))));
@@ -509,7 +539,9 @@ export class StudioStateService implements OnDestroy {
     const drumStep = Math.floor(barStep / ticksPerDrumStep);
     if (barStep % ticksPerDrumStep === 0) {
       this.drumTracks().forEach(track => { if (!track.muted && track.steps[drumStep]) this.playDrumSound(track.id); });
-      this.getFillEvents(measureIndex).forEach(event => {
+      // Fill boundaries follow the playback timeline, even when a song loop is
+      // shorter than the selected 8- or 16-bar interval.
+      this.getFillEvents(this.currentBarCount() - 1).forEach(event => {
         if (event.step === drumStep) {
           const instrument: DrumType = event.instrument === 'snare' ? 'snare' : event.instrument;
           this.playDrumSound(instrument);

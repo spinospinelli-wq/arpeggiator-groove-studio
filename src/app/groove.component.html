@@ -21,7 +21,7 @@
   <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" (muteChange)="studio.setDrumMute($event)" />
   <div class="fill-controls">
     <label>4-bar fill
-      <select [value]="studio.fill4Pattern()" (change)="studio.setFill4Pattern(+$any($event.target).value)">
+      <select [ngModel]="studio.fill4Pattern()" (ngModelChange)="studio.setFill4Pattern(+$event)">
         <option [value]="0">No fill</option>
         <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
         <option [value]="2">Double Kick / Snare-Kick Triplets</option>
@@ -33,7 +33,7 @@
       </select>
     </label>
     <label>8-bar fill
-      <select [value]="studio.fill8Pattern()" (change)="studio.setFill8Pattern(+$any($event.target).value)">
+      <select [ngModel]="studio.fill8Pattern()" (ngModelChange)="studio.setFill8Pattern(+$event)">
         <option [value]="0">No fill</option>
         <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
         <option [value]="2">Double Kick / Snare-Kick Triplets</option>
@@ -45,7 +45,7 @@
       </select>
     </label>
     <label>16-bar fill
-      <select [value]="studio.fill16Pattern()" (change)="studio.setFill16Pattern(+$any($event.target).value)">
+      <select [ngModel]="studio.fill16Pattern()" (ngModelChange)="studio.setFill16Pattern(+$event)">
         <option [value]="0">No fill</option>
         <option [value]="1">Sixteenth Rock / Triplet Gallop</option>
         <option [value]="2">Double Kick / Snare-Kick Triplets</option>
