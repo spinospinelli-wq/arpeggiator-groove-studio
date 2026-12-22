@@ -43,8 +43,11 @@ app-drum-mixer { display:block; }
 .compact-check { min-height:44px; align-items:center !important; margin-top:8px !important; padding:8px !important; }
 .structure-options select { width:100%; min-height:44px; margin-top:5px; border:1px solid #334155; border-radius:8px; padding:7px; color:#67e8f9; background:#020617; }
 .expansion-preview { margin-top:18px; }
-.notation-measures { margin-top:18px; }
-.notation-measure { min-width:0; }
+.notation-row { display:grid; grid-template-columns:28px minmax(0,1fr); align-items:start; gap:8px; margin-top:18px; }
+.notation-measures { grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px; margin-top:0; }
+.notation-measure { position:relative; min-width:0; min-height:82px; padding:25px 12px 12px; }
+.measure-harmony { position:absolute; top:7px; right:12px; overflow:hidden; max-width:calc(100% - 24px); color:#cbd5e1; font-size:11px; font-weight:700; line-height:1.2; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
+.notation-measure .chord-symbol { color:#67e8f9; font-size:clamp(17px,2vw,23px); line-height:1.2; }
 .library-meta { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .library-meta label { margin-bottom:0 !important; }
 .library-status { margin:12px 0; color:#86efac; }
@@ -71,6 +74,5 @@ app-drum-mixer { display:block; }
   .button-row button { flex:1 1 calc(50% - 8px); }
   .recent-session { align-items:flex-start; flex-direction:column; }
 }
-.notation-grid-shell { position:relative; }
-.notation-line-label { position:absolute; z-index:2; left:-34px; top:27px; width:28px; height:28px; display:grid; place-items:center; border:1px solid #155e75; border-radius:50%; color:#67e8f9; background:#083344; font-size:12px; font-weight:900; }
-@media (max-width:640px) { .notation-line-label { left:-2px; top:-14px; } }
+.notation-line-label { width:28px; height:28px; display:grid; place-items:center; border:1px solid #155e75; border-radius:50%; color:#67e8f9; background:#083344; font-weight:900; }
+@media (max-width:899px) { .notation-measures { grid-template-columns:repeat(4,minmax(0,1fr)); } }

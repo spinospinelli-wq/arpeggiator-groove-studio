@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, effect } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { StudioStateService } from './studio-state.service';
 
 @Component({
@@ -8,6 +8,21 @@ import { StudioStateService } from './studio-state.service';
 export class SongComponent {
   readonly studio = inject(StudioStateService);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly measuresPerRow = signal(this.getMeasuresPerRow());
+  readonly notationRows = computed(() => {
+    const measures = this.studio.songMeasures();
+    const rowSize = this.measuresPerRow();
+    return Array.from({ length: Math.ceil(measures.length / rowSize) }, (_, rowIndex) => {
+      const start = rowIndex * rowSize;
+      return {
+        firstMeasure: start + 1,
+        measures: measures.slice(start, start + rowSize).map((measure, index) => ({
+          measure,
+          index: start + index
+        }))
+      };
+    });
+  });
 
   constructor() {
     effect(() => {
@@ -36,5 +51,26 @@ export class SongComponent {
         }
       });
     });
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.measuresPerRow.set(this.getMeasuresPerRow());
+  }
+
+  getMeasureHarmonyLabel(chords: string[]): string {
+    return chords
+      .map(chord => {
+        const analysis = this.studio.harmonyForChord(chord);
+        const secondaryDominant = analysis.secondaryDominant;
+        return secondaryDominant && secondaryDominant !== 'V/I' && secondaryDominant !== 'V/i'
+          ? secondaryDominant
+          : analysis.romanNumeral;
+      })
+      .join(' · ');
+  }
+
+  private getMeasuresPerRow(): 4 | 8 {
+    return typeof window !== 'undefined' && window.innerWidth >= 900 ? 8 : 4;
   }
 }

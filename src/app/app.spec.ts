@@ -229,6 +229,14 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(preset?.code).toBe('C | G | Edim | Dmin | G7 | Am Am7 | D7 | G G9');
   });
 
+  it('includes the requested Blues in F progression', () => {
+    const studio = TestBed.inject(StudioStateService);
+    const preset = studio.presets.find(item => item.label === 'Blues in F');
+    const expected = 'F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |';
+    expect(preset?.code).toBe(expected);
+    expect(studio.chordProgressionStr()).toBe(expected);
+  });
+
   it('parses section labels and legacy pipe-separated notation', () => {
     const parsed = parseSongNotation('| A: C/G G | D-\n| Outro: F F- | Bb7 |');
     expect(parsed.measures.map(measure => measure.chords)).toEqual([
@@ -510,5 +518,17 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(text).not.toContain('Battuta 1');
     expect(harness.routeNativeElement?.querySelectorAll('.measure-badge')).toHaveLength(0);
     expect(harness.routeNativeElement?.querySelectorAll('.notation-line-label')).toHaveLength(1);
+  });
+
+  it('shows phase 6 harmonic interpretations in each notation cell', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setKey('C');
+    studio.setChordProgression('C | Am | G7 | D7 | F G7');
+    harness.detectChanges();
+
+    const labels = Array.from(harness.routeNativeElement?.querySelectorAll('.measure-harmony') ?? [])
+      .map(label => label.textContent?.trim());
+    expect(labels).toEqual(['I', 'vi', 'V7', 'V/V', 'IV · V7']);
   });
 });

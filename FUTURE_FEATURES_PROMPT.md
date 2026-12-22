@@ -171,6 +171,7 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - add route, parsing, editing, accessibility, and responsive viewport regression tests.
 
 ## Future improvements
+- Fix song repeat support: repeat notation is currently not working reliably and needs investigation, correction, and regression tests for playback expansion, including multiple endings.
 - Provide four editable, distinct patterns — standard groove, 4-bar fill, 8-bar fill, and 16-bar fill — with a shared step grid and pattern-specific preview/apply controls.
 - provide per-instrument reverb and decay controls for the drum instruments, including independent wet/dry mix, decay/release length, and optional reverb presets; preserve the existing mixer defaults until explicitly changed.  Add these setting to the save and load format.
 

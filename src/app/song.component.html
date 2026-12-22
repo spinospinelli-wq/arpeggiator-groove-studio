@@ -35,40 +35,47 @@
 
   @if (studio.songMeasures().length) {
     <div class="notation-grid-shell">
-      <span class="notation-line-label" aria-label="Prima battuta">1</span>
-      <div class="measure-grid notation-measures">
-        @for (measure of studio.songMeasures(); track $index; let measureIdx = $index) {
-          <article
-            class="measure notation-measure"
-            [attr.data-measure-index]="measureIdx"
-            [class.active]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === measureIdx"
-          >
-            <div class="measure-notation" aria-label="Notazione della battuta">
-              @if (measure.sectionLabel) {
-                <strong class="notation-marker">{{ measure.sectionLabel }}:</strong>
-              }
-              @if (measure.repeatStart) {
-                <strong class="notation-marker">|:</strong>
-              }
-              @if (measure.ending) {
-                <strong class="notation-marker">{{ measure.ending }}.</strong>
-              }
-              @for (chord of measure.chords; track chordIdx; let chordIdx = $index) {
-                <strong
-                  class="chord"
-                  [attr.data-chord-index]="chordIdx"
-                  [class.current]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === measureIdx && studio.currentChordInMeasureIndex() === chordIdx"
-                >
-                  <span class="chord-symbol">{{ chord }}</span>
-                </strong>
-              }
-              @if (measure.repeatEnd) {
-                <strong class="notation-marker">:|</strong>
-              }
-            </div>
-          </article>
-        }
-      </div>
+      @for (row of notationRows(); track row.firstMeasure) {
+        <div class="notation-row">
+          <span class="notation-line-label" [attr.aria-label]="'Prima battuta della riga ' + row.firstMeasure">{{ row.firstMeasure }}</span>
+          <div class="measure-grid notation-measures">
+            @for (item of row.measures; track item.index) {
+              <article
+                class="measure notation-measure"
+                [attr.data-measure-index]="item.index"
+                [class.active]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === item.index"
+              >
+                <small class="measure-harmony" aria-label="Interpretazione armonica">
+                  {{ getMeasureHarmonyLabel(item.measure.chords) }}
+                </small>
+                <div class="measure-notation" aria-label="Notazione della battuta">
+                  @if (item.measure.sectionLabel) {
+                    <strong class="notation-marker">{{ item.measure.sectionLabel }}:</strong>
+                  }
+                  @if (item.measure.repeatStart) {
+                    <strong class="notation-marker">|:</strong>
+                  }
+                  @if (item.measure.ending) {
+                    <strong class="notation-marker">{{ item.measure.ending }}.</strong>
+                  }
+                  @for (chord of item.measure.chords; track chordIdx; let chordIdx = $index) {
+                    <strong
+                      class="chord"
+                      [attr.data-chord-index]="chordIdx"
+                      [class.current]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === item.index && studio.currentChordInMeasureIndex() === chordIdx"
+                    >
+                      <span class="chord-symbol">{{ chord }}</span>
+                    </strong>
+                  }
+                  @if (item.measure.repeatEnd) {
+                    <strong class="notation-marker">:|</strong>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+        </div>
+      }
     </div>
   } @else {
     <div class="empty-state">

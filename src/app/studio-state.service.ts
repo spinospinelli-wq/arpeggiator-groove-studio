@@ -190,7 +190,7 @@ function loadFillPattern(key: 'fill4Pattern' | 'fill8Pattern' | 'fill16Pattern',
 
 @Injectable({ providedIn: 'root' })
 export class StudioStateService implements OnDestroy {
-  chordProgressionStr = signal('F | Bb | F | Eb7');
+  chordProgressionStr = signal('F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |');
   bpm = signal(120);
   timeSignature = signal<'4/4' | '12/8'>('4/4');
   subdivision = signal(8);
@@ -231,7 +231,7 @@ export class StudioStateService implements OnDestroy {
   recentSessions = signal<RecentSession[]>(this.loadRecentSessions());
 
   presets: Preset[] = [
-    { label: 'Blues in F', code: 'F | Bb | F | Eb7' },
+    { label: 'Blues in F', code: 'F7 | F7 | F7 | F7 | B7 | B7 | F7 | F7 | C7 | B7 | F7 | C7 |' },
     { label: 'Pop Standard', code: 'C | Am | F | G G7' },
     { label: 'Jazz ii-V-I', code: 'Dm7 G7 | Cmaj7 | Dm7 G7 | Cmaj7' },
     { label: 'Quick Turnaround', code: 'C Am | F G | C Am | F G7' },
