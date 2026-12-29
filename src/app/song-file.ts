@@ -3,6 +3,7 @@ import { parseSongNotation, serializeSongNotation, SongMeasure } from './song-no
 
 export const AGSONG_FORMAT = 'ArpeggiatorGrooveStudio';
 export const AGSONG_VERSION = 1;
+export type CounterDisplayMode = 'numbers' | 'pie';
 
 export interface AgSongFile {
   format: typeof AGSONG_FORMAT;
@@ -29,6 +30,7 @@ export interface AgSongFile {
     volume: number;
     playbackStyle: string;
     omitRoot?: boolean;
+    counterDisplayMode: CounterDisplayMode;
   };
 }
 
@@ -43,6 +45,7 @@ export interface AgSongState {
   volume: number;
   playbackStyle: string;
   omitRoot?: boolean;
+  counterDisplayMode?: CounterDisplayMode;
   fill?: {
     fill4Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
     fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -89,7 +92,8 @@ export function createAgSongFile(state: AgSongState): AgSongFile {
     mixer: {
       volume: state.volume,
       playbackStyle: state.playbackStyle,
-      omitRoot: state.omitRoot === true
+      omitRoot: state.omitRoot === true,
+      counterDisplayMode: state.counterDisplayMode === 'pie' ? 'pie' : 'numbers'
     }
   };
 }
@@ -218,6 +222,7 @@ export function parseAgSongJson(source: string): SongFileParseResult {
     ? mixerRaw['playbackStyle']
     : 'block';
   const omitRoot = mixerRaw['omitRoot'] === true;
+  const counterDisplayMode: CounterDisplayMode = mixerRaw['counterDisplayMode'] === 'pie' ? 'pie' : 'numbers';
 
   return {
     ok: true,
@@ -242,7 +247,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       mixer: {
         volume,
         playbackStyle,
-        omitRoot
+        omitRoot,
+        counterDisplayMode
       }
     }
   };

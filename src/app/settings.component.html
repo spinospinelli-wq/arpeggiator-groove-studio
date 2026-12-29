@@ -11,4 +11,10 @@
   <label>Suddivisione
     <select [value]="studio.subdivision()" (change)="studio.subdivision.set(+$any($event.target).value)"><option [value]="8">Crome</option><option [value]="16">Semicrome</option></select>
   </label>
+  <label>Visualizzazione del contatore 1–2–3–4
+    <select [value]="studio.counterDisplayMode()" (change)="studio.counterDisplayMode.set($any($event.target).value)">
+      <option value="numbers">Numeri</option>
+      <option value="pie">Grafico a torta</option>
+    </select>
+  </label>
 </section>

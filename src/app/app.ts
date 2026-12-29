@@ -20,11 +20,34 @@ import { StudioStateService } from './studio-state.service';
         </div>
         <div class="top-row">
           <div class="header-controls">
-            <div class="beat-indicator" [class.playing]="studio.isPlaying()" aria-label="Indicatore battito">
-              @for (beat of [1, 2, 3, 4]; track beat) {
-                <span [class.active]="studio.isPlaying() && studio.currentBeat() === beat">{{ beat }}</span>
-              }
-            </div>
+            @if (studio.counterDisplayMode() === 'numbers') {
+              <div class="four-bar-indicator" [class.playing]="studio.isPlaying()" aria-label="Conteggio delle battute nel ciclo di quattro">
+                @for (count of [1, 2, 3, 4]; track count) {
+                  <span [class.active]="studio.isPlaying() && studio.currentFourBarCount() === count">{{ count }}</span>
+                }
+              </div>
+            } @else {
+              <svg class="counter-pie four-bar-pie" [class.playing]="studio.isPlaying()" viewBox="0 0 40 40" role="img" [attr.aria-label]="'Battuta ' + studio.currentFourBarCount() + ' del ciclo di quattro'">
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentFourBarCount() === 1" d="M20 20 L20 2 A18 18 0 0 1 38 20 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentFourBarCount() === 2" d="M20 20 L38 20 A18 18 0 0 1 20 38 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentFourBarCount() === 3" d="M20 20 L20 38 A18 18 0 0 1 2 20 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentFourBarCount() === 4" d="M20 20 L2 20 A18 18 0 0 1 20 2 Z" />
+              </svg>
+            }
+            @if (studio.counterDisplayMode() === 'numbers') {
+              <div class="beat-indicator" [class.playing]="studio.isPlaying()" aria-label="Indicatore battito">
+                @for (beat of [1, 2, 3, 4]; track beat) {
+                  <span [class.active]="studio.isPlaying() && studio.currentBeat() === beat">{{ beat }}</span>
+                }
+              </div>
+            } @else {
+              <svg class="counter-pie beat-pie" [class.playing]="studio.isPlaying()" viewBox="0 0 40 40" role="img" [attr.aria-label]="'Battito ' + studio.currentBeat() + ' di quattro'">
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentBeat() === 1" d="M20 20 L20 2 A18 18 0 0 1 38 20 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentBeat() === 2" d="M20 20 L38 20 A18 18 0 0 1 20 38 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentBeat() === 3" d="M20 20 L20 38 A18 18 0 0 1 2 20 Z" />
+                <path class="pie-slice" [class.active]="studio.isPlaying() && studio.currentBeat() === 4" d="M20 20 L2 20 A18 18 0 0 1 20 2 Z" />
+              </svg>
+            }
             <div class="total-bar-counter" [class.playing]="studio.isPlaying()" aria-label="Total bar counter">
               Bar {{ studio.currentBarCount() }}
             </div>

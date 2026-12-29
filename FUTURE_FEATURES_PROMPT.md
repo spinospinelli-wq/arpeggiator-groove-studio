@@ -171,13 +171,14 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - improve empty, invalid, repeat-expansion, and large-progression states;
 - preserve existing playback, metering, drum, and saved-song behavior;
 - add route, parsing, editing, accessibility, and responsive viewport regression tests.
-- Prefer 8 measure cells per row on wide layouts and 4 measure cells per row on narrower layouts; use rectangular cards rather than forcing square dimensions;
+
 
 ## Known bugs
 1. Fix song repeat support: repeat notation is currently not working reliably and needs investigation, correction, and regression tests for playback expansion, including multiple endings.
 
 ## Decisions
 - In the Canzone notation editor, focusing the edit area must not copy or otherwise alter the system clipboard. Provide an explicit copy icon/button positioned outside the edit area on the top-right corner; copy the notation only when the user activates it.
+- Prefer 8 measure cells per row on wide layouts and 4 measure cells per row on narrower layouts; use rectangular cards rather than forcing square dimensions;
 
 ## Delivery rules
 

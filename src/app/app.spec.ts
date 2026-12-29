@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { appRoutes } from './app.routes';
+import { App } from './app';
 import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
 import { parseSongNotation, serializeSongNotation } from './song-notation';
 import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
@@ -98,6 +99,52 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(studio.currentBeat()).toBe(2);
     studio.currentBarCount.set(17);
     expect(studio.currentBarCount()).toBe(17);
+    expect(studio.currentFourBarCount()).toBe(1);
+    studio.currentBarCount.set(4);
+    expect(studio.currentFourBarCount()).toBe(4);
+    studio.currentBarCount.set(5);
+    expect(studio.currentFourBarCount()).toBe(1);
+  });
+
+  it('offers both four-bar counter displays and changes with completed bars', async () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.currentBarCount.set(2);
+    studio.isPlaying.set(true);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.four-bar-indicator span.active')?.textContent).toBe('2');
+    studio.counterDisplayMode.set('pie');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.counter-pie')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('.four-bar-pie .pie-slice.active')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelectorAll('.beat-pie .pie-slice.active')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('.beat-pie .pie-slice')?.getAttribute('d'))
+      .toBe('M20 20 L20 2 A18 18 0 0 1 38 20 Z');
+  });
+
+  it('exposes the counter display preference in Settings', async () => {
+    const harness = await RouterTestingHarness.create('/settings');
+    const studio = TestBed.inject(StudioStateService);
+    const selects = harness.routeNativeElement?.querySelectorAll('select');
+    const counterSelect = selects?.[selects.length - 1] as HTMLSelectElement;
+    expect(counterSelect.value).toBe('numbers');
+    expect(Array.from(counterSelect.options).map(option => option.value)).toEqual(['numbers', 'pie']);
+
+    studio.counterDisplayMode.set('pie');
+    harness.detectChanges();
+    expect(counterSelect.value).toBe('pie');
+  });
+
+  it('defaults the counter display to numbers when loading an older song file', () => {
+    const source = JSON.stringify({
+      title: 'Legacy',
+      progression: 'C | G7',
+      mixer: { volume: 80, playbackStyle: 'block' }
+    });
+    const parsed = parseAgSongJson(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.value.mixer.counterDisplayMode).toBe('numbers');
   });
 
   it('clamps tempo and supports ±10 BPM adjustments', () => {
@@ -316,6 +363,11 @@ describe('Phase 1 routes and shared playback state', () => {
       const notation = 'A: | C | G7 |';
       studio.setChordProgression(notation);
       harness.detectChanges();
+
+      const headingRow = harness.routeNativeElement?.querySelector('.notation-heading-row');
+      expect(headingRow?.querySelector('label')?.textContent).toContain('Notazione della canzone');
+      expect(headingRow?.querySelector('.notation-copy')).not.toBeNull();
+      expect(headingRow?.querySelector('#chord-input')).toBeNull();
 
       const textarea = harness.routeNativeElement?.querySelector('#chord-input') as HTMLTextAreaElement;
       textarea.focus();
@@ -658,3 +710,30 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(harness.routeNativeElement?.querySelectorAll('.notation-row').length).toBe(3);
   });
 });
+
+  it('round-trips the four-bar counter display preference with a song', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.counterDisplayMode.set('pie');
+    const saved = studio.createRecoverySnapshot();
+    expect(saved.mixer.counterDisplayMode).toBe('pie');
+
+    const parsed = parseAgSongJson(serializeAgSong({
+      title: saved.title,
+      key: saved.key,
+      meter: saved.meter,
+      tempo: saved.tempo,
+      notationText: saved.notation.text,
+      drumsEnabled: saved.drums.enabled,
+      drumTracks: saved.drums.tracks,
+      volume: saved.mixer.volume,
+      playbackStyle: saved.mixer.playbackStyle,
+      omitRoot: saved.mixer.omitRoot,
+      counterDisplayMode: saved.mixer.counterDisplayMode
+    }));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      studio.counterDisplayMode.set('numbers');
+      studio.applySongFile(parsed.value);
+      expect(studio.counterDisplayMode()).toBe('pie');
+    }
+  });

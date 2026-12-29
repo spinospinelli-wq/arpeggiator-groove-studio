@@ -1,8 +1,8 @@
+import { AgSongFile, CounterDisplayMode, parseAgSongJson, serializeAgSong } from './song-file';
 import { computed, effect, Injectable, OnDestroy, signal } from '@angular/core';
 import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mixer.component';
 import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
 import { parseSongNotation } from './song-notation';
-import { AgSongFile, parseAgSongJson, serializeAgSong } from './song-file';
 import { analyzeChordInKey, buildBassVoicing, formatDisplayNote, formatKey, parseKey } from './harmony-analysis';
 
 export interface Preset { label: string; code: string; }
@@ -197,6 +197,7 @@ export class StudioStateService implements OnDestroy {
   playbackStyle = signal('block');
   simplifiedJazzVoicing = signal(false);
   omitChordRoot = signal(false);
+    counterDisplayMode = signal<CounterDisplayMode>('numbers');
   // Descriptive alias for saved/exported code and external callers.
   bassVoicingOmitRoot = this.omitChordRoot;
   waveform = signal<OscillatorType>('sawtooth');
@@ -273,6 +274,9 @@ export class StudioStateService implements OnDestroy {
     const measure = measures[this.currentMeasureIndex() % measures.length];
     return measure.chords[this.currentChordInMeasureIndex() % measure.chords.length] ?? '-';
   });
+  currentFourBarCount = computed(() => this.currentBarCount() > 0
+    ? ((this.currentBarCount() - 1) % 4) + 1
+    : 1);
   currentBeat = computed(() => {
     const ticksPerMeasure = this.timeSignature() === '12/8' ? 24 : 16;
     return Math.floor((this.currentStep() % ticksPerMeasure) / (ticksPerMeasure / 4)) + 1;
@@ -344,6 +348,7 @@ export class StudioStateService implements OnDestroy {
       this.volume();
       this.playbackStyle();
       this.omitChordRoot();
+        this.counterDisplayMode();
       this.fill4Pattern();
       this.fill8Pattern();
       this.fill16Pattern();
@@ -376,6 +381,7 @@ export class StudioStateService implements OnDestroy {
     this.title.set('Canzone senza titolo');
     this.key.set('C');
     this.omitChordRoot.set(false);
+      this.counterDisplayMode.set('numbers');
     this.bpm.set(120);
     this.setTimeSignature('4/4');
     this.chordProgressionStr.set('C | C | C | C');
@@ -404,6 +410,7 @@ export class StudioStateService implements OnDestroy {
       this.fill16Pattern.set(this.validFillPattern(song.drums.fill.fill16Pattern ?? 0));
     }
     this.omitChordRoot.set(song.mixer.omitRoot === true);
+    this.counterDisplayMode.set(song.mixer.counterDisplayMode === 'pie' ? 'pie' : 'numbers');
   }
 
   parseAndApplySong(source: string): { ok: boolean; warnings: string[]; errors: string[] } {
@@ -425,6 +432,7 @@ export class StudioStateService implements OnDestroy {
       volume: this.volume(),
       playbackStyle: this.playbackStyle(),
       omitRoot: this.omitChordRoot(),
+        counterDisplayMode: this.counterDisplayMode(),
       fill: {
         fill4Pattern: this.fill4Pattern(),
         fill8Pattern: this.fill8Pattern(),

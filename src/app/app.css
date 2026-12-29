@@ -25,6 +25,7 @@ app-drum-mixer { display:block; }
 .tempo-unit { color:#94a3b8; font-size:10px; font-weight:800; letter-spacing:.06em; }
 .tempo-slider { width:90px; accent-color:#22d3ee; cursor:pointer; }
 .beat-indicator { display:flex; align-items:center; gap:4px; min-height:44px; padding:5px 7px; border:1px solid #334155; border-radius:10px; background:#020617; }.beat-indicator span { width:24px; height:30px; display:grid; place-items:center; border-radius:7px; color:#64748b; font-weight:800; transition:.08s; }.beat-indicator span.active { color:#082f49; background:#22d3ee; box-shadow:0 0 14px #22d3ee88; transform:scale(1.08); }.beat-indicator.playing span.active { animation:beat-flash .12s ease-out; }
+.four-bar-indicator { display:flex; align-items:center; gap:4px; min-height:44px; padding:5px 7px; border:1px solid #334155; border-radius:10px; background:#020617; }.four-bar-indicator span { width:24px; height:30px; display:grid; place-items:center; border-radius:7px; color:#64748b; font-weight:800; transition:.08s; }.four-bar-indicator span.active { color:#082f49; background:#a78bfa; box-shadow:0 0 12px #a78bfa88; transform:scale(1.08); }.counter-pie { width:44px; height:44px; flex:none; padding:5px; box-sizing:border-box; border:1px solid #334155; border-radius:10px; background:#020617; }.pie-slice { fill:#1e293b; stroke:#334155; stroke-width:1.5; transition:fill .1s ease; }.pie-slice.active { fill:#a78bfa; }.counter-pie.playing .pie-slice.active { filter:drop-shadow(0 0 2px #a78bfa); }
 .steps button.current { outline:2px solid #f8fafc; outline-offset:2px; box-shadow:0 0 14px #22d3ee; animation:drum-cursor .16s ease-out; }
 .total-bar-counter { min-height:44px; display:flex; align-items:center; box-sizing:border-box; padding:5px 10px; border:1px solid #334155; border-radius:10px; color:#94a3b8; background:#020617; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; font-weight:800; white-space:nowrap; }.total-bar-counter.playing { color:#67e8f9; border-color:#155e75; }
 @keyframes beat-flash { from { transform:scale(.82); } to { transform:scale(1.08); } }
@@ -33,7 +34,8 @@ app-drum-mixer { display:block; }
 .voicing-synopsis { min-width:145px; max-width:55%; display:flex; flex-direction:column; align-items:flex-end; gap:3px; padding:8px 10px; border:1px solid #1e293b; border-radius:10px; background:#020617; text-align:right; }.voicing-synopsis span { color:#64748b; font-size:10px; text-transform:uppercase; letter-spacing:.1em; }.voicing-synopsis strong { color:#67e8f9; font-size:clamp(13px,2.2vw,18px); line-height:1.25; } @media (max-width:640px) { .voicing-synopsis { max-width:48%; } }
 .notation-input { resize:vertical; min-height:112px; line-height:1.6; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
 .notation-editor { display:flex; flex-direction:column; }
-.notation-editor-actions { display:flex; justify-content:flex-end; min-height:36px; }
+.notation-heading-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0 4px; }
+.notation-heading-row label { min-width:0; margin:0; }
 .notation-copy { width:36px; min-height:36px !important; display:grid; place-items:center; padding:6px !important; color:#67e8f9 !important; border-color:#155e75 !important; background:#0c2530 !important; }
 .notation-copy:hover { color:#cffafe !important; border-color:#22d3ee !important; background:#164e63 !important; }
 .notation-copy svg { width:19px; height:19px; }
@@ -75,10 +77,11 @@ app-drum-mixer { display:block; }
   .top-row { width:100%; margin-left:0; }
   .header-controls { width:100%; flex-wrap:wrap; }
   .beat-indicator { order:1; }
-  .total-bar-counter { order:2; }
-  .tempo-control { order:3; flex:1; justify-content:center; }
+  .four-bar-indicator,.counter-pie { order:1; }
+  .total-bar-counter { order:3; }
+  .tempo-control { order:4; flex:1; justify-content:center; }
   .tempo-slider { flex:1; min-width:70px; }
-  .transport { order:4; }
+  .transport { order:5; }
   .library-meta { grid-template-columns:1fr; }
   .button-row button { flex:1 1 calc(50% - 8px); }
   .recent-session { align-items:flex-start; flex-direction:column; }

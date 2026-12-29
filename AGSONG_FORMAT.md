@@ -27,7 +27,7 @@ The Arpeggiator & Groove Studio uses a hybrid, versioned JSON format for local s
 | `notation` | object | Human-readable text and structured measure metadata. |
 | `progression` | string | Backward-compatible copy of the notation text. |
 | `drums` | object | Drum enable state and complete track data. |
-| `mixer` | object | Master volume and playback style. |
+| `mixer` | object | Master volume, playback style, and display preferences. |
 
 ## Text notation syntax
 
@@ -101,7 +101,8 @@ The parser recognizes:
   },
   "mixer": {
     "volume": 80,
-    "playbackStyle": "block"
+    "playbackStyle": "block",
+    "counterDisplayMode": "numbers"
   }
 }
 ```
@@ -129,6 +130,7 @@ Steps use one boolean per drum grid position. A `4/4` song normally has 16 steps
 - Missing or malformed drum tracks produce warnings.
 - Unknown future format versions produce a migration warning and are validated as best-effort data.
 - The app restores the latest unsaved sessions from browser local storage.
+- `mixer.counterDisplayMode` accepts `numbers` or `pie`; older files without it default to `numbers`.
 
 ## Local file workflow
 
