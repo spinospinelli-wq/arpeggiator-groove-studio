@@ -275,6 +275,14 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(parsed.expandedMeasures.map(measure => measure.chords.join(' '))).toEqual(['C', 'G', 'C', 'G']);
   });
 
+  it('expands inline repeat markers and alternate endings before following measures', () => {
+    const parsed = parseSongNotation('|: A | 1. D | 2. E7 :| C-# | B- |');
+
+    expect(parsed.expandedMeasures.flatMap(measure => measure.chords)).toEqual([
+      'A', 'D', 'A', 'E7', 'C-#', 'B-'
+    ]);
+  });
+
   it('serializes and parses structured measure metadata', () => {
     const source = parseSongNotation('| A: C | Am | |: F | 1. G G- | G7 | 2. F D- | G :|');
     const serialized = serializeSongNotation(source.measures);
@@ -579,6 +587,19 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(studio.harmonyAnalysis().map(chord => chord.notes)).toEqual([
       ['F', 'A', 'C', 'E♭'],
       ['C', 'E', 'G', 'B♭']
+    ]);
+  });
+
+  it('does not treat an inline repeat end as part of the preceding chord', () => {
+    const parsed = parseSongNotation('|: A7 :| C#-7 |');
+
+    expect(parsed.measures.map(measure => measure.chords)).toEqual([
+      ['A7'], ['C#-7']
+    ]);
+    expect(parsed.measures[0].repeatStart).toBe(true);
+    expect(parsed.measures[0].repeatEnd).toBe(true);
+    expect(parsed.expandedMeasures.flatMap(measure => measure.chords)).toEqual([
+      'A7', 'A7', 'C#-7'
     ]);
   });
 });

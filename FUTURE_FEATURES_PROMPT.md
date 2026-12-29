@@ -130,7 +130,7 @@ Add support for iReal-compatible songs:
 
 Because iReal formats are not fully standardized, isolate parsing/export code in dedicated pure TypeScript modules and test it with several fixtures. Do not contact external services or require an API key.
 
-## Possible future phase — Metronome training
+## phase 9 — Metronome training
 
 Add practice modes that help musicians develop tempo independence:
 - **Automatic tempo changes:** gradually increase or decrease the BPM during playback by a configurable amount and interval (for example, change by a selected number of BPM every selected number of bars). Allow a target BPM, direction, and optional limit; keep the tempo change deterministic and visible.
@@ -139,7 +139,7 @@ Add practice modes that help musicians develop tempo independence:
 - Respect the selected meter, including 4/4 and 12/8, and keep all audio initialization behind an explicit user action when required by browser policies.
 - Add deterministic tests for tempo-step boundaries, BPM limits, silent/visible bar intervals, and transitions when playback stops or restarts.
 
-## Possible future phase — Drum groove presets
+## phase 10 — Drum groove presets
 
 Add a selectable library of ready-to-use drum patterns, including styles such as shuffle, hard rock, straight rock, and four-on-the-floor:
 - Store presets as explicit pattern data using the existing drum track and step model; avoid embedding preset-specific playback logic.
@@ -147,8 +147,10 @@ Add a selectable library of ready-to-use drum patterns, including styles such as
 - Support the existing 4/4 and 12/8 meters, with clear handling for patterns that need adaptation to the selected meter.
 - Preserve existing mixer volumes and mute settings unless the user explicitly chooses to load preset mix settings. Keep user-created grooves usable alongside built-in presets.
 - Add tests for preset pattern data, meter compatibility/adaptation, preview behavior, and preservation of custom steps and mixer settings.
+- Provide four editable, distinct patterns — standard groove, 4-bar fill, 8-bar fill, and 16-bar fill — with a shared step grid and pattern-specific preview/apply controls.
+- provide per-instrument reverb and decay controls for the drum instruments, including independent wet/dry mix, decay/release length, and optional reverb presets; preserve the existing mixer defaults until explicitly changed.  Add these setting to the save and load format.
 
-## Possible future phase — Bass-clef chord voicing notation
+## phase 11 — Bass-clef chord voicing notation
 
 Add an optional musical staff visualization for the current chord using standard bass-clef notation:
 - render the resolved voicing as notes on a bass clef, while retaining the note-name synopsis;
@@ -158,7 +160,7 @@ Add an optional musical staff visualization for the current chord using standard
 - use no heavy notation library unless it is necessary and justified; pure SVG rendering is preferred;
 - add tests for pitch-to-staff-position mapping, octave spelling, accidentals, and slash-bass notes.
 
-## Possible future phase — Canzone tab revision
+## phase 12 — Canzone tab revision
 
 Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - redesign the progression and measure layout for faster editing on desktop and smartphones;
@@ -170,15 +172,13 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - preserve existing playback, metering, drum, and saved-song behavior;
 - add route, parsing, editing, accessibility, and responsive viewport regression tests.
 
-## Future improvements
-- Fix song repeat support: repeat notation is currently not working reliably and needs investigation, correction, and regression tests for playback expansion, including multiple endings.
-- Provide four editable, distinct patterns — standard groove, 4-bar fill, 8-bar fill, and 16-bar fill — with a shared step grid and pattern-specific preview/apply controls.
-- provide per-instrument reverb and decay controls for the drum instruments, including independent wet/dry mix, decay/release length, and optional reverb presets; preserve the existing mixer defaults until explicitly changed.  Add these setting to the save and load format.
+## Known bugs
+1. Fix song repeat support: repeat notation is currently not working reliably and needs investigation, correction, and regression tests for playback expansion, including multiple endings.
+
 
 ## Delivery rules
 
 - Start with the smallest useful increment in each phase.
-- Keep backward compatibility with existing saved/app state where possible.
 - Never silently change a chord's meaning.
 - Use clear code names; preserve type safety and accessibility.
 - Avoid adding a heavy external music library unless it is necessary and justified.

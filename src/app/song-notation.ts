@@ -21,9 +21,48 @@ export function parseSongNotation(notation: string): SongNotation {
   let currentSection: string | undefined;
   let sectionPending = false;
   let currentEnding: 1 | 2 | undefined;
+  let repeatStartPending = false;
+
+  const addMeasure = (rawMeasureText: string, repeatEnd = false) => {
+    let measureText = rawMeasureText.trim();
+    if (!measureText) return;
+
+    const sectionMatch = measureText.match(/^([A-Za-z0-9][A-Za-z0-9_-]*):\s*(.*)$/);
+    if (sectionMatch) {
+      currentSection = sectionMatch[1];
+      sectionPending = true;
+      measureText = sectionMatch[2].trim();
+    }
+
+    if (!measureText) return;
+
+    let ending: 1 | 2 | undefined;
+    const endingMatch = measureText.match(/^([12])\.\s*(.*)$/);
+    if (endingMatch) {
+      currentEnding = Number(endingMatch[1]) as 1 | 2;
+      ending = currentEnding;
+      measureText = endingMatch[2].trim();
+    } else {
+      ending = currentEnding;
+    }
+
+    if (!measureText) return;
+    const chords = measureText.split(/\s+/).filter(Boolean);
+    if (!chords.length) return;
+
+    measures.push({
+      chords,
+      ...(sectionPending && currentSection ? { sectionLabel: currentSection } : {}),
+      ...(repeatStartPending ? { repeatStart: true } : {}),
+      ...(repeatEnd ? { repeatEnd: true } : {}),
+      ...(ending ? { ending } : {})
+    });
+    sectionPending = false;
+    repeatStartPending = false;
+  };
 
   for (const rawLine of notation.split(/\r?\n/)) {
-    let line = rawLine.trim();
+    const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
 
     const standaloneSection = line.match(/^([A-Za-z0-9][A-Za-z0-9_-]*):\s*$/);
@@ -33,58 +72,33 @@ export function parseSongNotation(notation: string): SongNotation {
       continue;
     }
 
-    line = line.replace(/^\|\s+(?!:)/, '').trim();
+    const barToken = /(\|:|:\||\|)/g;
+    let textStart = 0;
+    let measureText = '';
 
-    const lineRepeatStart = line.startsWith('|:');
-    if (lineRepeatStart) line = line.slice(2).trim();
+    for (const match of line.matchAll(barToken)) {
+      const tokenIndex = match.index ?? 0;
+      measureText += line.slice(textStart, tokenIndex);
+      const token = match[1];
 
-    const lineRepeatEnd = line.endsWith(':|');
-    if (lineRepeatEnd) line = line.slice(0, -2).trim();
-
-    const measureParts = line.split('|');
-    let firstMeasureAdded = false;
-    for (let partIndex = 0; partIndex < measureParts.length; partIndex++) {
-      let measureText = measureParts[partIndex].trim();
-      if (!measureText) continue;
-
-      const sectionMatch = measureText.match(/^([A-Za-z0-9][A-Za-z0-9_-]*):\s*(.*)$/);
-      if (sectionMatch) {
-        currentSection = sectionMatch[1];
-        sectionPending = true;
-        measureText = sectionMatch[2].trim();
-      }
-
-      if (!measureText) continue;
-
-      const repeatStart = lineRepeatStart && !firstMeasureAdded;
-      firstMeasureAdded = true;
-      const repeatEnd = lineRepeatEnd && partIndex === measureParts.length - 1;
-
-      let ending: 1 | 2 | undefined;
-      const endingMatch = measureText.match(/^([12])\.\s*(.*)$/);
-      if (endingMatch) {
-        currentEnding = Number(endingMatch[1]) as 1 | 2;
-        ending = currentEnding;
-        measureText = endingMatch[2].trim();
+      if (token === '|:') {
+        if (measureText.trim()) addMeasure(measureText);
+        repeatStartPending = true;
+        measureText = '';
+      } else if (token === ':|') {
+        addMeasure(measureText, true);
+        measureText = '';
+        currentEnding = undefined;
       } else {
-        ending = currentEnding;
+        addMeasure(measureText);
+        measureText = '';
       }
 
-      if (!measureText) continue;
-      const chords = measureText.split(/\s+/).filter(Boolean);
-      if (chords.length) {
-        measures.push({
-          chords,
-          ...(sectionPending && currentSection ? { sectionLabel: currentSection } : {}),
-          ...(repeatStart ? { repeatStart: true } : {}),
-          ...(repeatEnd ? { repeatEnd: true } : {}),
-          ...(ending ? { ending } : {})
-        });
-        sectionPending = false;
-      }
+      textStart = tokenIndex + token.length;
     }
 
-    if (lineRepeatEnd) currentEnding = undefined;
+    measureText += line.slice(textStart);
+    if (measureText.trim()) addMeasure(measureText);
   }
 
   return { measures, expandedMeasures: expandSongMeasures(measures) };
@@ -131,19 +145,29 @@ export function expandSongMeasures(measures: SongMeasure[]): ExpandedMeasure[] {
         ? block.slice(ending2Index)
         : [];
 
-      for (const item of common) {
-        expanded.push({ ...item, repeatPass: 1, sourceMeasureIndex: index + block.indexOf(item) });
-      }
-      for (const item of ending1) {
-        expanded.push({ ...item, ending: 1, repeatPass: 1, sourceMeasureIndex: index + block.indexOf(item) });
-      }
+      common.forEach((item, offset) => {
+        expanded.push({ ...item, repeatPass: 1, sourceMeasureIndex: index + offset });
+      });
+      ending1.forEach((item, endingOffset) => {
+        expanded.push({
+          ...item,
+          ending: 1,
+          repeatPass: 1,
+          sourceMeasureIndex: index + firstBoundary + endingOffset
+        });
+      });
 
-      for (const item of common) {
-        expanded.push({ ...item, repeatPass: 2, sourceMeasureIndex: index + block.indexOf(item) });
-      }
-      for (const item of ending2) {
-        expanded.push({ ...item, ending: 2, repeatPass: 2, sourceMeasureIndex: index + block.indexOf(item) });
-      }
+      common.forEach((item, offset) => {
+        expanded.push({ ...item, repeatPass: 2, sourceMeasureIndex: index + offset });
+      });
+      ending2.forEach((item, endingOffset) => {
+        expanded.push({
+          ...item,
+          ending: 2,
+          repeatPass: 2,
+          sourceMeasureIndex: index + (ending2Index >= 0 ? ending2Index : firstBoundary) + endingOffset
+        });
+      });
     }
 
     index = repeatEndIndex + 1;
