@@ -53,30 +53,52 @@ export function relativeKeyName(key: string): string {
   return `${names[semitone]}${parsed.mode === 'major' ? 'm' : ''}`;
 }
 
-interface ChordParts { root: string; rootSemitone: number; qualityCode: string; slashBass: string | null; }
+interface ChordParts { root: string; rootSemitone: number; quality: string; qualityCode: string; slashBass: string | null; }
 const LETTER_INDEX: Record<string, number> = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
 const ROMAN_DEGREES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+const CHORD_QUALITY_INTERVALS: Record<string, number[]> = {
+  '': [0, 4, 7],
+  m: [0, 3, 7],
+  '5': [0, 7],
+  '6': [0, 4, 7, 9],
+  m6: [0, 3, 7, 9],
+  '7': [0, 4, 7, 10],
+  maj7: [0, 4, 7, 11],
+  m7: [0, 3, 7, 10],
+  '9': [0, 4, 7, 10, 14],
+  m9: [0, 3, 7, 10, 14],
+  maj9: [0, 4, 7, 11, 14],
+  add9: [0, 4, 7, 14],
+  '7b9': [0, 4, 7, 10, 13],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
+  dim: [0, 3, 6, 9],
+  dim7: [0, 3, 6, 9],
+  m7b5: [0, 3, 6, 10]
+};
 
 function parseChordParts(chordSymbol: string): ChordParts {
   const match = chordSymbol.trim().match(/^([A-Ga-g][#b]?)(.*)$/);
-  if (!match) return { root: 'C', rootSemitone: 0, qualityCode: '', slashBass: null };
+  if (!match) return { root: 'C', rootSemitone: 0, quality: '', qualityCode: '', slashBass: null };
   const root = canonicalNote(match[1]);
   const remainder = match[2];
   const slashParts = remainder.split('/');
   const slashMatch = slashParts[1]?.match(/^([A-Ga-g][#b]?)/);
   const slashBass = slashMatch ? canonicalNote(slashMatch[1]) : null;
-  const quality = (slashParts[0] ?? '').trim().toLowerCase();
+  const quality = (slashParts[0] ?? '').trim().toLowerCase().replaceAll('♭', 'b');
 
   let qualityCode = quality;
   if (['m', 'min', '-'].includes(quality)) qualityCode = 'm';
   else if (['m7', 'min7'].includes(quality)) qualityCode = 'm7';
+  else if (['m6', 'min6'].includes(quality)) qualityCode = 'm6';
   else if (quality === '°' || quality === 'dim') qualityCode = 'dim';
   else if (quality === '°7' || quality === 'dim7') qualityCode = 'dim7';
-  else if (['ø', 'ø7', 'm7b5', 'semidim'].includes(quality)) qualityCode = 'm7b5';
+  else if (['ø', 'ø7', 'm7b5', 'semidim', 'half-diminished7', 'half diminished7'].includes(quality)) qualityCode = 'm7b5';
+  else if (['dom7b9', '7b9'].includes(quality)) qualityCode = '7b9';
   else if (['dom7', '7'].includes(quality)) qualityCode = '7';
   else if (quality === 'maj') qualityCode = '';
 
-  return { root, rootSemitone: NOTE_SEMITONES[root] ?? 0, qualityCode, slashBass };
+  return { root, rootSemitone: NOTE_SEMITONES[root] ?? 0, quality, qualityCode, slashBass };
 }
 
 export function formatBassSlash(bass: string): string {
@@ -167,35 +189,22 @@ export function getRomanNumeral(chordSymbol: string, key: string): string {
   return analyzeChordInKey(chordSymbol, key).romanNumeral;
 }
 
-export function buildBassVoicing(chordSymbol: string, key: string, omitRoot: boolean): number[] {
+export function buildBassVoicing(chordSymbol: string, _key: string, omitRoot: boolean): number[] {
   const parts = parseChordParts(chordSymbol);
-  const keyData = parseKey(key);
-  const qualityIntervals = parts.qualityCode === 'dim7'
-    ? [0, 3, 6, 9]
-    : parts.qualityCode === 'm7b5'
-      ? [0, 3, 6, 10]
-      : parts.qualityCode === 'dim'
-        ? [0, 3, 6]
-        : parts.qualityCode.includes('maj7')
-          ? [0, 4, 7, 11]
-          : parts.qualityCode.includes('m7') || parts.qualityCode.includes('min7')
-            ? [0, 3, 7, 10]
-            : parts.qualityCode === '7'
-              ? [0, 4, 7, 10]
-              : parts.qualityCode === 'm'
-                ? [0, 3, 7]
-                : [0, 4, 7];
+  const qualityIntervals = parts.quality === '°'
+    ? [0, 3, 6]
+    : CHORD_QUALITY_INTERVALS[parts.qualityCode] ?? CHORD_QUALITY_INTERVALS[''];
 
   const rootMidi = 60 + parts.rootSemitone;
   if (!omitRoot) return qualityIntervals.map(interval => rootMidi + interval);
 
-  const bassSemitone = parts.slashBass
-    ? NOTE_SEMITONES[parts.slashBass] ?? parts.rootSemitone
-    : keyData.tonicSemitone;
-  const bassMidi = 48 + bassSemitone;
   const upper = qualityIntervals
     .filter(interval => interval !== 0)
     .map(interval => rootMidi + interval)
-    .filter((midi, index, all) => midi !== bassMidi && all.indexOf(midi) === index);
-  return [bassMidi, ...upper];
+    .filter((midi, index, all) => all.indexOf(midi) === index);
+  if (!parts.slashBass) return upper;
+
+  const slashBassSemitone = NOTE_SEMITONES[parts.slashBass] ?? parts.rootSemitone;
+  const slashBassMidi = 48 + slashBassSemitone;
+  return slashBassSemitone === parts.rootSemitone ? upper : [slashBassMidi, ...upper];
 }

@@ -68,7 +68,63 @@ The parser recognizes:
 - `A:`, `B:`, `C:`, and custom labels such as `Verso:`
 - `#` comment lines
 
-## Example
+## Recognized chord symbols
+
+A chord root is a note letter `A`–`G`, optionally followed by an ASCII sharp (`#`) or flat (`b`), such as `F#`, `Bb`, or `Cb`. Chord-quality suffixes are case-insensitive. A slash bass can be added to any recognized quality, for example `C/E`, `Dm7/A`, or `F7b9/A`; it uses the same root-note spelling rules.
+
+The parser recognizes these exact quality suffixes and aliases. Interval numbers are semitones above the root; they describe the notes included in the chord before any slash bass is added. Add the chosen suffix directly after any valid root. A slash bass may then be appended independently.
+
+| Quality | Accepted suffixes | Intervals |
+|---|---|---|
+| Major triad | *(no suffix)*, `maj` | 0, 4, 7 |
+| Minor triad | `m`, `min`, `-` | 0, 3, 7 |
+| Power chord | `5` | 0, 7 |
+| Major sixth | `6` | 0, 4, 7, 9 |
+| Minor sixth | `m6`, `min6` | 0, 3, 7, 9 |
+| Dominant seventh | `7`, `dom7` | 0, 4, 7, 10 |
+| Major seventh | `maj7` | 0, 4, 7, 11 |
+| Minor seventh | `m7`, `min7` | 0, 3, 7, 10 |
+| Dominant ninth | `9` | 0, 4, 7, 10, 14 |
+| Minor ninth | `m9` | 0, 3, 7, 10, 14 |
+| Major ninth | `maj9` | 0, 4, 7, 11, 14 |
+| Added ninth | `add9` | 0, 4, 7, 14 |
+| Dominant flat ninth | `7b9`, `7♭9`, `dom7b9`, `dom7♭9` | 0, 4, 7, 10, 13 |
+| Suspended second | `sus2` | 0, 2, 7 |
+| Suspended fourth | `sus4` | 0, 5, 7 |
+| Diminished seventh (legacy `dim` spelling) | `dim` | 0, 3, 6, 9 |
+| Diminished triad | `°` | 0, 3, 6 |
+| Diminished seventh | `dim7`, `°7` | 0, 3, 6, 9 |
+| Half-diminished seventh | `m7b5`, `ø`, `ø7`, `semidim`, `half-diminished7`, `half diminished7` | 0, 3, 6, 10 |
+
+The existing `dim` suffix intentionally retains its four-note diminished-seventh voicing for backward compatibility; use `°` when a three-note diminished triad is intended. Unrecognized quality suffixes currently fall back to a major triad, so use one of the listed spellings to avoid a silent change in chord meaning.
+
+## Example voicings for C
+
+The notes below show the same recognized qualities with a fixed C root. Octave placement is omitted.
+
+| Quality | Accepted suffixes | Notes with root C |
+|---|---|---|
+| Major triad | *(no suffix)*, `maj` | C, E, G |
+| Minor triad | `m`, `min`, `-` | C, E♭, G |
+| Power chord | `5` | C, G |
+| Major sixth | `6` | C, E, G, A |
+| Minor sixth | `m6`, `min6` | C, E♭, G, A |
+| Dominant seventh | `7`, `dom7` | C, E, G, B♭ |
+| Major seventh | `maj7` | C, E, G, B |
+| Minor seventh | `m7`, `min7` | C, E♭, G, B♭ |
+| Dominant ninth | `9` | C, E, G, B♭, D |
+| Minor ninth | `m9` | C, E♭, G, B♭, D |
+| Major ninth | `maj9` | C, E, G, B, D |
+| Added ninth | `add9` | C, E, G, D |
+| Dominant flat ninth | `7b9`, `7♭9`, `dom7b9`, `dom7♭9` | C, E, G, B♭, D♭ |
+| Suspended second | `sus2` | C, D, G |
+| Suspended fourth | `sus4` | C, F, G |
+| Diminished seventh (legacy `dim` spelling) | `dim` | C, E♭, G♭, A |
+| Diminished triad | `°` | C, E♭, G♭ |
+| Diminished seventh | `dim7`, `°7` | C, E♭, G♭, A |
+| Half-diminished seventh | `m7b5`, `ø`, `ø7`, `semidim`, `half-diminished7`, `half diminished7` | C, E♭, G♭, B♭ |
+
+## Example format
 
 ```json
 {

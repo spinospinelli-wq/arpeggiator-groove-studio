@@ -7,7 +7,14 @@
     <div class="voicing-synopsis" aria-label="Note dell'accordo corrente">
       <span>Voicing</span>
       @if (studio.currentChordVoicingNames().length) {
-        <strong>{{ studio.currentChordVoicingNames().join(' · ') }}</strong>
+        <strong>
+          @if (studio.currentChordOmittedRootName(); as omittedRoot) {
+            <span class="omitted-root">{{ omittedRoot }}</span><span aria-hidden="true"> · </span>
+          }
+          @for (note of studio.currentChordVoicingNames(); track $index) {
+            @if (!$first) { <span aria-hidden="true"> · </span> }{{ note }}
+          }
+        </strong>
       } @else {
         <strong>—</strong>
       }

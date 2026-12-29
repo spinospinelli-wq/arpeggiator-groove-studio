@@ -9,7 +9,7 @@ export interface Preset { label: string; code: string; }
 export interface Measure { chords: string[]; }
 
 const NOTE_TO_SEMITONE: Record<string, number> = {
-  C: 0, 'B#': 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4,
+  C: 0, 'B#': 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, FB: 4,
   F: 5, 'E#': 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8,
   A: 9, 'A#': 10, BB: 10, B: 11, CB: 11
 };
@@ -298,13 +298,30 @@ export class StudioStateService implements OnDestroy {
       ? this.currentChordInMeasureIndex() % measure.chords.length
       : 0;
     const chordSymbol = measure.chords[chordIndex];
-    const preferFlat = chordUsesFlats(chordSymbol);
     const notes = this.isPlaying() && this.activeMidiNotes().length
       ? this.activeMidiNotes()
       : this.omitChordRoot()
         ? buildBassVoicing(chordSymbol, this.key(), true)
         : parseChord(chordSymbol, this.simplifiedJazzVoicing());
-    return midiNoteNames(notes, preferFlat, true);
+    return this.spellChordNotes(chordSymbol, notes);
+  });
+
+  currentChordOmittedRootName = computed(() => {
+    const measures = this.expandedMeasures();
+    if (!measures.length) return null;
+    const measureIndex = this.isPlaying()
+      ? this.currentMeasureIndex() % measures.length
+      : 0;
+    const measure = measures[measureIndex];
+    if (!measure.chords.length) return null;
+    const chordIndex = this.isPlaying()
+      ? this.currentChordInMeasureIndex() % measure.chords.length
+      : 0;
+    const chord = parseChordSymbol(measure.chords[chordIndex]);
+    if (!this.omitChordRoot() && !(this.simplifiedJazzVoicing() && chord.qualityCode === '7b9')) return null;
+    const root = chord.root;
+    const accidental = root.slice(1) === 'B' ? '♭' : root.slice(1) === '#' ? '♯' : '';
+    return `${root[0]}${accidental}`;
   });
 
   private chordNoteDisplay(chordSymbol: string): string[] {
@@ -330,6 +347,28 @@ export class StudioStateService implements OnDestroy {
       true
     ).map(note => `(${note})`);
     return [...activeNames, ...omittedNames];
+  }
+
+  private spellChordNotes(chordSymbol: string, midiNotes: number[], preferFlat = chordUsesFlats(chordSymbol)): string[] {
+    const chord = parseChordSymbol(chordSymbol);
+    const rootSemitone = NOTE_TO_SEMITONE[chord.root] ?? 0;
+    const rootLetterIndex = 'CDEFGAB'.indexOf(chord.root[0]);
+    const naturalSemitones: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const chordDegrees: Record<number, number> = { 0: 0, 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 6, 11: 6 };
+
+    return [...new Set(midiNotes.map(midi => {
+      const semitone = ((midi % 12) + 12) % 12;
+      const interval = ((semitone - rootSemitone) % 12 + 12) % 12;
+      const chordInterval = chord.intervals.find(value => value % 12 === interval);
+      if (chordInterval === undefined || rootLetterIndex < 0) return midiNoteName(midi, preferFlat, true);
+
+      const degree = chordDegrees[interval];
+      const letter = 'CDEFGAB'[(rootLetterIndex + degree) % 7];
+      const naturalSemitone = naturalSemitones[letter];
+      const accidentalOffset = ((semitone - naturalSemitone + 6) % 12 + 12) % 12 - 6;
+      const accidental = accidentalOffset > 0 ? '♯'.repeat(accidentalOffset) : '♭'.repeat(-accidentalOffset);
+      return `${letter}${accidental}`;
+    }))];
   }
 
   private audioCtx: AudioContext | null = null;

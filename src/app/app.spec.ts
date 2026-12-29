@@ -213,6 +213,12 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(parseChordSymbol('Dm/A').slashBass).toBe('A');
     expect(parseChordSymbol('G7/B').qualityCode).toBe('7');
     expect(parseChord('C/E')[0]).toBeLessThan(60);
+      expect(buildBassVoicing('F7b9/A', 'C', true)).toEqual([57, 69, 72, 75, 78]);
+    });
+
+    it('resolves enharmonic root spellings accepted by the chord parser', () => {
+      expect(parseChord('E#')).toEqual([65, 69, 72]);
+      expect(parseChord('Fb')).toEqual([64, 68, 71]);
   });
 
   it('recognizes Unicode diminished and flat-ninth spellings', () => {
@@ -231,6 +237,47 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(parseChord('Cmaj9')).toHaveLength(5);
     expect(parseChord('Cm9')).toHaveLength(5);
     expect(parseChord('Aø7')).toHaveLength(4);
+  });
+
+  it('simplifies only flat-ninth chords when simplified jazz voicing is enabled', () => {
+    expect(parseChord('F7', true)).toEqual([65, 69, 72, 75]);
+    expect(parseChord('F7b9', true)).toEqual([69, 72, 75, 78]);
+
+    const studio = TestBed.inject(StudioStateService);
+    studio.simplifiedJazzVoicing.set(true);
+    studio.omitChordRoot.set(false);
+    studio.setChordProgression('F7');
+    expect(studio.currentChordVoicingNames()).toEqual(['F', 'A', 'C', 'E♭']);
+    expect(studio.currentChordOmittedRootName()).toBeNull();
+    studio.setChordProgression('F7b9');
+    expect(studio.currentChordVoicingNames()).toEqual(['A', 'C', 'E♭', 'G♭']);
+    expect(studio.currentChordOmittedRootName()).toBe('F');
+  });
+
+  it('renders the simplified F7b9 root in the muted synopsis style', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('F7b9');
+    studio.simplifiedJazzVoicing.set(true);
+    studio.omitChordRoot.set(false);
+    harness.detectChanges();
+
+    const mutedRoot = harness.routeNativeElement?.querySelector('.voicing-synopsis .omitted-root');
+    expect(mutedRoot?.textContent?.trim()).toBe('F');
+    expect(harness.routeNativeElement?.querySelector('.voicing-synopsis strong')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toContain('F · A · C · E♭ · G♭');
+  });
+
+  it('disables simplified jazz voicing when omit-root is selected', async () => {
+    const harness = await RouterTestingHarness.create('/harmony');
+    const checks = harness.routeNativeElement?.querySelectorAll<HTMLInputElement>('.check-row input[type="checkbox"]');
+    expect(checks).toHaveLength(2);
+    expect(checks?.[0].disabled).toBe(false);
+
+    TestBed.inject(StudioStateService).omitChordRoot.set(true);
+    harness.detectChanges();
+    expect(checks?.[0].disabled).toBe(true);
+    expect(checks?.[0].parentElement?.classList.contains('disabled-option')).toBe(true);
   });
 
   it('converts MIDI note numbers to note names', () => {
@@ -613,6 +660,42 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(omitted).not.toContain(60);
     });
 
+    it('removes the root from emitted notes when root omission is enabled', () => {
+      const omitted = buildBassVoicing('G7', 'C', true);
+      expect(omitted).toEqual([71, 74, 77]);
+      expect(buildBassVoicing('F7', 'C', false)).toEqual([65, 69, 72, 75]);
+      expect(buildBassVoicing('F7', 'C', true)).toEqual([69, 72, 75]);
+    });
+
+    it('keeps the flat ninth when omitting the root from F7b9', () => {
+      expect(buildBassVoicing('F7b9', 'C', false)).toEqual([65, 69, 72, 75, 78]);
+      expect(buildBassVoicing('F7b9', 'C', true)).toEqual([69, 72, 75, 78]);
+    });
+
+    it('keeps all recognized chord tones and removes only the root when requested', () => {
+      const qualities: Array<[string, number[]]> = [
+        ['maj9', [0, 4, 7, 11, 14]], ['7b9', [0, 4, 7, 10, 13]], ['7♭9', [0, 4, 7, 10, 13]],
+        ['dom7b9', [0, 4, 7, 10, 13]], ['dom7♭9', [0, 4, 7, 10, 13]],
+        ['m7b5', [0, 3, 6, 10]], ['ø7', [0, 3, 6, 10]], ['half-diminished7', [0, 3, 6, 10]],
+        ['half diminished7', [0, 3, 6, 10]], ['min7', [0, 3, 7, 10]], ['m7', [0, 3, 7, 10]],
+        ['maj7', [0, 4, 7, 11]], ['min6', [0, 3, 7, 9]], ['m6', [0, 3, 7, 9]],
+        ['dim7', [0, 3, 6, 9]], ['°7', [0, 3, 6, 9]], ['sus4', [0, 5, 7]], ['sus2', [0, 2, 7]],
+        ['add9', [0, 4, 7, 14]], ['m9', [0, 3, 7, 10, 14]], ['dom7', [0, 4, 7, 10]],
+        ['7', [0, 4, 7, 10]], ['dim', [0, 3, 6, 9]], ['°', [0, 3, 6]], ['semidim', [0, 3, 6, 10]],
+        ['ø', [0, 3, 6, 10]], ['min', [0, 3, 7]], ['m', [0, 3, 7]], ['-', [0, 3, 7]],
+        ['maj', [0, 4, 7]], ['', [0, 4, 7]], ['6', [0, 4, 7, 9]], ['9', [0, 4, 7, 10, 14]],
+        ['5', [0, 7]]
+      ];
+
+      for (const [quality, intervals] of qualities) {
+        const chord = `C${quality}`;
+        const expected = intervals.map(interval => 60 + interval);
+        expect(parseChord(chord), `${chord} parser`).toEqual(expected);
+        expect(buildBassVoicing(chord, 'C', false), `${chord} full voicing`).toEqual(expected);
+        expect(buildBassVoicing(chord, 'C', true), `${chord} omit-root voicing`).toEqual(expected.filter(note => note !== 60));
+      }
+    });
+
     it('keeps root omission opt-in in shared state', () => {
       const studio = TestBed.inject(StudioStateService);
       studio.omitChordRoot.set(false);
@@ -621,6 +704,27 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(studio.currentChordVoicingNames()).toContain('C');
       studio.omitChordRoot.set(true);
       expect(studio.omitChordRoot()).toBe(true);
+    });
+
+    it('shows an omitted root separately from the sounding upper tones', () => {
+      const studio = TestBed.inject(StudioStateService);
+      studio.setChordProgression('F7');
+      studio.omitChordRoot.set(true);
+      expect(studio.currentChordOmittedRootName()).toBe('F');
+      expect(studio.currentChordVoicingNames()).toEqual(['A', 'C', 'E♭']);
+
+      studio.omitChordRoot.set(false);
+      expect(studio.currentChordOmittedRootName()).toBeNull();
+      expect(studio.currentChordVoicingNames()).toEqual(['F', 'A', 'C', 'E♭']);
+    });
+
+    it('shows F7b9 root muted and preserves all upper chord tones', () => {
+      const studio = TestBed.inject(StudioStateService);
+      studio.setChordProgression('F7b9');
+      studio.omitChordRoot.set(true);
+
+      expect(studio.currentChordOmittedRootName()).toBe('F');
+      expect(studio.currentChordVoicingNames()).toEqual(['A', 'C', 'E♭', 'G♭']);
     });
   });
 
