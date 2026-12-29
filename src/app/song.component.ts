@@ -7,6 +7,7 @@ import { StudioStateService } from './studio-state.service';
 })
 export class SongComponent {
   readonly studio = inject(StudioStateService);
+  readonly copyStatus = signal('');
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly measuresPerRow = signal(this.getMeasuresPerRow());
   readonly notationRows = computed(() => {
@@ -51,6 +52,15 @@ export class SongComponent {
         }
       });
     });
+  }
+
+  async copyNotation(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.studio.chordProgressionStr());
+      this.copyStatus.set('Notazione copiata.');
+    } catch {
+      this.copyStatus.set('Impossibile copiare la notazione.');
+    }
   }
 
   @HostListener('window:resize')

@@ -18,14 +18,25 @@
   </div>
 
   <label for="chord-input">Notazione della canzone <span>(battute separate da |)</span></label>
-  <textarea
-    id="chord-input"
-    class="text-input notation-input"
-    [value]="studio.chordProgressionStr()"
-    (input)="studio.setChordProgression($any($event.target).value)"
-    placeholder="es. | A: C | Am | |: F | 1. G | 2. C :|"
-    rows="4"
-  ></textarea>
+  <div class="notation-editor">
+    <div class="notation-editor-actions">
+      <button type="button" class="notation-copy" aria-label="Copia notazione" title="Copia notazione" (click)="copyNotation()">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+          <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>
+        </svg>
+      </button>
+    </div>
+    <textarea
+      id="chord-input"
+      class="text-input notation-input"
+      [value]="studio.chordProgressionStr()"
+      (input)="studio.setChordProgression($any($event.target).value)"
+      placeholder="es. | A: C | Am | |: F | 1. G | 2. C :|"
+      rows="4"
+    ></textarea>
+  </div>
+  <p class="notation-copy-status" aria-live="polite">{{ copyStatus() }}</p>
 
   <div class="preset-row">
     @for (preset of studio.presets; track preset.label) {
@@ -44,6 +55,8 @@
                 class="measure notation-measure"
                 [attr.data-measure-index]="item.index"
                 [class.active]="studio.isPlaying() && studio.expandedMeasures()[studio.currentMeasureIndex() % studio.expandedMeasures().length]?.sourceMeasureIndex === item.index"
+                [class.repeat-started]="item.measure.repeatStart"
+                [class.repeat-ended]="item.measure.repeatEnd"
               >
                 <small class="measure-harmony" aria-label="Interpretazione armonica">
                   {{ getMeasureHarmonyLabel(item.measure.chords) }}
@@ -53,10 +66,10 @@
                     <strong class="notation-marker">{{ item.measure.sectionLabel }}:</strong>
                   }
                   @if (item.measure.repeatStart) {
-                    <strong class="notation-marker">|:</strong>
+                    <span class="repeat-marker repeat-start" aria-label="Inizio ripetizione"></span>
                   }
                   @if (item.measure.ending) {
-                    <strong class="notation-marker">{{ item.measure.ending }}.</strong>
+                    <span class="ending-marker">{{ item.measure.ending }}.</span>
                   }
                   @for (chord of item.measure.chords; track chordIdx; let chordIdx = $index) {
                     <strong
@@ -68,7 +81,7 @@
                     </strong>
                   }
                   @if (item.measure.repeatEnd) {
-                    <strong class="notation-marker">:|</strong>
+                    <span class="repeat-marker repeat-end" aria-label="Fine ripetizione"></span>
                   }
                 </div>
               </article>

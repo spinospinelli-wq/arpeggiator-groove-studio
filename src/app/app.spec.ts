@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -302,6 +302,44 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(text).not.toContain('Playback espanso');
   });
 
+  it('copies notation only after activating the explicit copy button', async () => {
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    });
+
+    try {
+      const harness = await RouterTestingHarness.create('/song');
+      const studio = TestBed.inject(StudioStateService);
+      const notation = 'A: | C | G7 |';
+      studio.setChordProgression(notation);
+      harness.detectChanges();
+
+      const textarea = harness.routeNativeElement?.querySelector('#chord-input') as HTMLTextAreaElement;
+      textarea.focus();
+      textarea.setSelectionRange(0, notation.length);
+      textarea.dispatchEvent(new Event('select', { bubbles: true }));
+      expect(writeText).not.toHaveBeenCalled();
+
+      const copyButton = harness.routeNativeElement?.querySelector('[aria-label="Copia notazione"]') as HTMLButtonElement;
+      copyButton.click();
+      await Promise.resolve();
+      harness.detectChanges();
+
+      expect(writeText).toHaveBeenCalledOnce();
+      expect(writeText).toHaveBeenCalledWith(notation);
+      expect(harness.routeNativeElement?.textContent).toContain('Notazione copiata.');
+    } finally {
+      if (clipboardDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
+  });
+
   it('does not treat a colon-ended letter-number label as a chord', () => {
     const parsed = parseSongNotation('|: A: F | Bb | F | 1. Eb7 | 2. Ab- :|');
 
@@ -601,5 +639,22 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(parsed.expandedMeasures.flatMap(measure => measure.chords)).toEqual([
       'A7', 'A7', 'C#-7'
     ]);
+  });
+
+  it('groups notation measures in rows of eight wide and four narrow', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('| C | D | E | F | G | A | B | C7 | Dm | Em |');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+    window.dispatchEvent(new Event('resize'));
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelectorAll('.notation-row').length).toBe(2);
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 });
+    window.dispatchEvent(new Event('resize'));
+    await Promise.resolve();
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelectorAll('.notation-row').length).toBe(3);
   });
 });

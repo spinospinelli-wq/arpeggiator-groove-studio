@@ -32,9 +32,29 @@ app-drum-mixer { display:block; }
 .chord-dictionary { margin-top:18px; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }.chord-dictionary>p { grid-column:1/-1; margin:0 0 4px; }.chord-detail { display:flex; flex-direction:column; gap:3px; min-height:48px; padding:10px; border:1px solid #1e293b; border-radius:10px; background:#020617; }.chord-detail>span { color:#67e8f9; font-weight:800; }.chord-detail small { color:#cbd5e1; }.chord-detail .chord-notes { color:#94a3b8; }
 .voicing-synopsis { min-width:145px; max-width:55%; display:flex; flex-direction:column; align-items:flex-end; gap:3px; padding:8px 10px; border:1px solid #1e293b; border-radius:10px; background:#020617; text-align:right; }.voicing-synopsis span { color:#64748b; font-size:10px; text-transform:uppercase; letter-spacing:.1em; }.voicing-synopsis strong { color:#67e8f9; font-size:clamp(13px,2.2vw,18px); line-height:1.25; } @media (max-width:640px) { .voicing-synopsis { max-width:48%; } }
 .notation-input { resize:vertical; min-height:112px; line-height:1.6; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+.notation-editor { display:flex; flex-direction:column; }
+.notation-editor-actions { display:flex; justify-content:flex-end; min-height:36px; }
+.notation-copy { width:36px; min-height:36px !important; display:grid; place-items:center; padding:6px !important; color:#67e8f9 !important; border-color:#155e75 !important; background:#0c2530 !important; }
+.notation-copy:hover { color:#cffafe !important; border-color:#22d3ee !important; background:#164e63 !important; }
+.notation-copy svg { width:19px; height:19px; }
+.notation-copy-status { min-height:1.2em; margin:4px 0 0; color:#86efac; font-size:12px; }
 .notation-row { display:grid; grid-template-columns:28px minmax(0,1fr); align-items:start; gap:8px; margin-top:18px; }
 .notation-measures { grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px; margin-top:0; }
-.notation-measure { position:relative; min-width:0; min-height:82px; padding:25px 12px 12px; }
+.notation-measure { position:relative; min-width:0; min-height:104px; padding:25px 14px 14px; }
+.notation-measure.repeat-started { padding-left:26px; }
+.notation-measure.repeat-ended { padding-right:26px; }
+.notation-measure.repeat-started.repeat-ended { padding-left:26px; padding-right:26px; }
+.notation-measure .measure-notation { align-items:flex-start; align-content:flex-start; flex-wrap:nowrap !important; min-width:0; }
+.ending-marker { position:absolute; top:7px; left:12px; color:#67e8f9; font-size:12px; font-weight:800; line-height:1.2; }
+.repeat-marker { position:absolute; top:50%; width:12px; height:42px; color:#67e8f9; transform:translateY(-50%); }
+.repeat-marker::before { position:absolute; top:0; bottom:0; width:1px; background:currentColor; content:""; }
+.repeat-marker::after { position:absolute; top:calc(50% - 4px); width:3px; height:3px; border-radius:50%; background:currentColor; box-shadow:0 7px currentColor; content:""; }
+.repeat-start { left:7px; }
+.repeat-start::before { left:2px; }
+.repeat-start::after { left:7px; }
+.repeat-end { right:7px; }
+.repeat-end::before { right:2px; }
+.repeat-end::after { left:2px; }
 .measure-harmony { position:absolute; top:7px; right:12px; overflow:hidden; max-width:calc(100% - 24px); color:#cbd5e1; font-size:11px; font-weight:700; line-height:1.2; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
 .notation-measure .chord-symbol { color:#67e8f9; font-size:clamp(17px,2vw,23px); line-height:1.2; }
 .library-meta { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -65,3 +85,11 @@ app-drum-mixer { display:block; }
 }
 .notation-line-label { width:28px; height:28px; display:grid; place-items:center; border:1px solid #155e75; border-radius:50%; color:#67e8f9; background:#083344; font-weight:900; }
 @media (max-width:899px) { .notation-measures { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (max-width:640px) {
+  .notation-measures { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .notation-measure { min-height:92px; padding:24px 8px 10px; }
+  .notation-measure.repeat-started { padding-left:20px; }
+  .notation-measure.repeat-ended { padding-right:20px; }
+  .notation-measure .chord-symbol { font-size:15px; }
+  .notation-measure .measure-notation { gap:3px; }
+}
