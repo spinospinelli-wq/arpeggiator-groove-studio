@@ -1,10 +1,24 @@
 import { DrumTrack, DrumType } from './drum-mixer.component';
 import { createEmptyPatternSteps, DRUM_TRACK_IDS, DrumMeter, DrumPatternSteps, stepCountForMeter } from './drum-groove';
 
+export type DrumGrooveStyle =
+  | 'straight'
+  | 'hard-rock'
+  | 'shuffle'
+  | 'four-floor'
+  | 'funk'
+  | 'bossa'
+  | 'reggae'
+  | 'disco'
+  | 'pop'
+  | 'blues'
+  | 'swing'
+  | 'ballad';
+
 export interface DrumGroovePreset {
   id: string;
   name: string;
-  style: 'straight' | 'hard-rock' | 'shuffle' | 'four-floor';
+  style: DrumGrooveStyle;
   meter: DrumMeter;
   description: string;
   steps: Partial<Record<DrumType, readonly number[]>>;
@@ -40,6 +54,21 @@ export const DRUM_GROOVE_PRESETS: readonly DrumGroovePreset[] = [
   preset('four-floor-44', 'Four-on-the-floor', 'four-floor', '4/4', 'Kick on all four quarter-note beats, with backbeat and offbeat hats.', {
     kick: [0, 4, 8, 12], snare: [4, 12], hihatClosed: [0, 2, 4, 6, 8, 10, 12, 14], hihatOpen: [6, 14]
   }),
+  preset('funk-44', 'Funk', 'funk', '4/4', 'Syncopated 16th-note kick and ghosted snare under steady 16th hi-hats.', {
+    kick: [0, 3, 6, 10, 14], snare: [4, 12], snareBrush: [7, 9, 15], hihatClosed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  }),
+  preset('bossa-44', 'Bossa nova', 'bossa', '4/4', 'Anticipated surdo kick with cross-stick brush clave and steady eighth hats.', {
+    kick: [0, 5, 8, 13], snareBrush: [3, 6, 11, 14], hihatClosed: [0, 2, 4, 6, 8, 10, 12, 14]
+  }),
+  preset('reggae-44', 'Reggae one-drop', 'reggae', '4/4', 'Laid-back one-drop kick and snare on beat 3 with offbeat skank hats.', {
+    kick: [8], snare: [8], snareBrush: [12], hihatClosed: [2, 6, 10], hihatOpen: [14]
+  }),
+  preset('disco-44', 'Disco', 'disco', '4/4', 'Four-on-the-floor kick with alternating closed and open offbeat hi-hats.', {
+    kick: [0, 4, 8, 12], snare: [4, 12], hihatClosed: [0, 4, 8, 12], hihatOpen: [2, 6, 10, 14]
+  }),
+  preset('pop-44', 'Pop rock', 'pop', '4/4', 'Clean radio backbeat with syncopated kick pickups and 16th hat lift.', {
+    kick: [0, 6, 8, 14], snare: [4, 12], hihatClosed: [0, 2, 4, 6, 8, 11, 12, 14]
+  }),
   preset('rock-128', '12/8 slow rock', 'straight', '12/8', 'Rolling triplet pulse, kick on pulses 1 and 3, snare on 2 and 4.', {
     kick: [0, 6], snare: [3, 9], hihatClosed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
   }),
@@ -51,6 +80,15 @@ export const DRUM_GROOVE_PRESETS: readonly DrumGroovePreset[] = [
   }),
   preset('four-floor-128', '12/8 four-pulse', 'four-floor', '12/8', 'Kick on each of the four dotted-quarter pulses with triplet hats.', {
     kick: [0, 3, 6, 9], snare: [3, 9], hihatClosed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  }),
+  preset('blues-push-128', '12/8 blues push', 'blues', '12/8', 'Slow blues triplet groove with push kicks into beats 1 and 3.', {
+    kick: [0, 5, 6, 11], snare: [3, 9], snareBrush: [2, 8], hihatClosed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  }),
+  preset('swing-128', '12/8 jazz swing', 'swing', '12/8', 'Compound swing ride skip pattern with feather kick and brush comping.', {
+    kick: [0, 6], snare: [3, 9], snareBrush: [2, 8, 11], hihatClosed: [0, 2, 3, 5, 6, 8, 9, 11], hihatOpen: [3, 9]
+  }),
+  preset('soul-ballad-128', '12/8 soul ballad', 'ballad', '12/8', 'Soulful 12/8 ballad with push kick and open-hat triplet lifts.', {
+    kick: [0, 5, 6], snare: [3, 9], hihatClosed: [0, 1, 2, 3, 4, 6, 7, 8, 9, 10], hihatOpen: [5, 11]
   })
 ];
 

@@ -128,8 +128,12 @@ describe('Phase 1 routes and shared playback state', () => {
   });
 
   it('provides distinct built-in groove styles for both supported meters', () => {
-    expect(presetsForMeter('4/4').map(preset => preset.style)).toEqual(['straight', 'hard-rock', 'shuffle', 'four-floor']);
-    expect(presetsForMeter('12/8').map(preset => preset.style)).toEqual(['straight', 'shuffle', 'hard-rock', 'four-floor']);
+    expect(presetsForMeter('4/4').map(preset => preset.style)).toEqual([
+      'straight', 'hard-rock', 'shuffle', 'four-floor', 'funk', 'bossa', 'reggae', 'disco', 'pop'
+    ]);
+    expect(presetsForMeter('12/8').map(preset => preset.style)).toEqual([
+      'straight', 'shuffle', 'hard-rock', 'four-floor', 'blues', 'swing', 'ballad'
+    ]);
     expect(DRUM_GROOVE_PRESETS.every(preset => Object.values(preset.steps).flat().every(step => step >= 0 && step < (preset.meter === '12/8' ? 12 : 16)))).toBe(true);
   });
 
@@ -698,6 +702,18 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(buildDrumFill('4/4', 1).every(event => event.step >= 0 && event.step < 16)).toBe(true);
       expect(buildDrumFill('12/8', 3).every(event => event.step >= 0 && event.step < 12)).toBe(true);
       expect(buildDrumFill('12/8', 3).some(event => event.step === 11)).toBe(true);
+    });
+
+    it('keeps the groove active before the turnaround in every 4/4 and 12/8 fill template', () => {
+      for (const pattern of [1, 2, 3, 4, 5, 6, 7] as const) {
+        const events44 = buildDrumFill('4/4', pattern);
+        expect(events44.some(event => event.step < 8)).toBe(true);
+        expect(events44.some(event => event.step === 15 && event.instrument === 'crash')).toBe(true);
+
+        const events128 = buildDrumFill('12/8', pattern);
+        expect(events128.some(event => event.step < 6)).toBe(true);
+        expect(events128.some(event => event.step === 11 && event.instrument === 'crash')).toBe(true);
+      }
     });
 
     it('tracks crash timing in 4/4 and 12/8', () => {

@@ -5,7 +5,7 @@ export type DrumFillIntensity = 'light' | 'medium' | 'heavy';
 export type DrumFillStyle = 'snare' | 'crash' | 'cowbell';
 export type DrumFillPattern = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type DrumMeter = '4/4' | '12/8';
-export type DrumFillInstrument = 'kick' | 'snare' | 'snareBrush' | 'crash' | 'cowbell';
+export type DrumFillInstrument = DrumType;
 export type DrumFillSlot = 'fill4' | 'fill8' | 'fill16';
 export type DrumPatternSlot = 'standard' | DrumFillSlot;
 export type DrumPatternSteps = Record<DrumType, boolean[]>;
@@ -23,7 +23,7 @@ export const DRUM_TRACK_IDS: readonly DrumType[] = [
 
 export const DRUM_FILL_SLOTS: readonly DrumFillSlot[] = ['fill4', 'fill8', 'fill16'];
 
-const FILL_INSTRUMENTS: readonly DrumFillInstrument[] = ['kick', 'snare', 'snareBrush', 'crash', 'cowbell'];
+const FILL_INSTRUMENTS: readonly DrumFillInstrument[] = DRUM_TRACK_IDS;
 
 export interface DrumFillEvent {
   step: number;
@@ -116,28 +116,142 @@ export function resolveFillLength(
   return null;
 }
 
+function buildPatternEvents(
+  stepCount: number,
+  tracks: Partial<Record<DrumFillInstrument, readonly number[]>>
+): DrumFillEvent[] {
+  const events: DrumFillEvent[] = [];
+  for (let step = 0; step < stepCount; step++) {
+    for (const instrument of FILL_INSTRUMENTS) {
+      if (tracks[instrument]?.includes(step)) {
+        events.push({ step, instrument });
+      }
+    }
+  }
+  return events;
+}
+
 export function buildDrumFill(meter: DrumMeter, pattern: DrumFillPattern): DrumFillEvent[] {
   if (pattern === 0) return [];
   if (meter === '12/8') {
     switch (pattern) {
-      case 1: return [{ step:6,instrument:'snare'},{step:8,instrument:'snareBrush'},{step:9,instrument:'snare'},{step:10,instrument:'snare'},{step:11,instrument:'crash'}];
-      case 2: return [{ step:7,instrument:'snare'},{step:8,instrument:'kick'},{step:9,instrument:'snareBrush'},{step:10,instrument:'snare'},{step:11,instrument:'crash'}];
-      case 3: return [{ step:3,instrument:'cowbell'},{step:6,instrument:'snare'},{step:9,instrument:'snare'},{step:10,instrument:'snareBrush'},{step:11,instrument:'crash'}];
-      case 4: return [{ step:6,instrument:'kick'},{step:7,instrument:'snare'},{step:9,instrument:'kick'},{step:10,instrument:'snare'},{step:11,instrument:'crash'}];
-      case 5: return [{ step:4,instrument:'snareBrush'},{step:6,instrument:'snare'},{step:8,instrument:'snareBrush'},{step:9,instrument:'kick'},{step:10,instrument:'snare'},{step:11,instrument:'crash'}];
-      case 6: return [{ step:0,instrument:'cowbell'},{step:3,instrument:'cowbell'},{step:6,instrument:'snare'},{step:8,instrument:'kick'},{step:10,instrument:'snare'},{step:11,instrument:'crash'}];
-      case 7: return [{ step:5,instrument:'snareBrush'},{step:6,instrument:'snare'},{step:8,instrument:'snare'},{step:9,instrument:'kick'},{step:10,instrument:'snareBrush'},{step:11,instrument:'crash'}];
+      case 1:
+        return buildPatternEvents(12, {
+          kick: [0, 6],
+          snare: [3, 6, 9, 10],
+          snareBrush: [8],
+          hihatClosed: [0, 1, 2, 3, 4, 5],
+          crash: [11]
+        });
+      case 2:
+        return buildPatternEvents(12, {
+          kick: [0, 8],
+          snare: [3, 7, 10],
+          snareBrush: [9],
+          hihatClosed: [0, 1, 2, 3, 4, 5, 6],
+          crash: [11]
+        });
+      case 3:
+        return buildPatternEvents(12, {
+          kick: [0],
+          snare: [3, 6, 9],
+          snareBrush: [8, 10],
+          hihatClosed: [0, 2, 3, 5],
+          cowbell: [3],
+          crash: [11]
+        });
+      case 4:
+        return buildPatternEvents(12, {
+          kick: [0, 6, 9],
+          snare: [3, 7, 10],
+          hihatClosed: [0, 1, 2, 3, 4, 5],
+          crash: [11]
+        });
+      case 5:
+        return buildPatternEvents(12, {
+          kick: [0, 9],
+          snare: [3, 6, 10],
+          snareBrush: [4, 8],
+          hihatClosed: [0, 1, 2, 3],
+          crash: [11]
+        });
+      case 6:
+        return buildPatternEvents(12, {
+          kick: [0, 8],
+          snare: [3, 6, 10],
+          hihatClosed: [0, 1, 2, 4, 5],
+          cowbell: [0, 3],
+          crash: [11]
+        });
+      case 7:
+        return buildPatternEvents(12, {
+          kick: [0, 9],
+          snare: [3, 6, 8],
+          snareBrush: [5, 10],
+          hihatClosed: [0, 1, 2, 3, 4],
+          crash: [11]
+        });
       default: return [];
     }
   }
   switch (pattern) {
-    case 1: return [{ step:12,instrument:'snare'},{step:13,instrument:'snareBrush'},{step:14,instrument:'snare'},{step:15,instrument:'crash'}];
-    case 2: return [{ step:10,instrument:'kick'},{step:12,instrument:'snare'},{step:13,instrument:'kick'},{step:14,instrument:'snare'},{step:15,instrument:'crash'}];
-    case 3: return [{ step:8,instrument:'cowbell'},{step:10,instrument:'snare'},{step:12,instrument:'snare'},{step:13,instrument:'snareBrush'},{step:14,instrument:'snare'},{step:15,instrument:'crash'}];
-    case 4: return [{ step:8,instrument:'kick'},{step:10,instrument:'snare'},{step:12,instrument:'kick'},{step:13,instrument:'snare'},{step:14,instrument:'kick'},{step:15,instrument:'crash'}];
-    case 5: return [{ step:12,instrument:'snareBrush'},{step:13,instrument:'snare'},{step:14,instrument:'kick'},{step:15,instrument:'crash'}];
-    case 6: return [{ step:6,instrument:'cowbell'},{step:8,instrument:'cowbell'},{step:10,instrument:'snare'},{step:12,instrument:'kick'},{step:14,instrument:'snare'},{step:15,instrument:'crash'}];
-    case 7: return [{ step:11,instrument:'snareBrush'},{step:12,instrument:'snare'},{step:13,instrument:'kick'},{step:14,instrument:'snare'},{step:15,instrument:'crash'}];
+    case 1:
+      return buildPatternEvents(16, {
+        kick: [0, 8],
+        snare: [4, 12, 14],
+        snareBrush: [13],
+        hihatClosed: [0, 2, 4, 6, 8, 10],
+        crash: [15]
+      });
+    case 2:
+      return buildPatternEvents(16, {
+        kick: [0, 8, 10, 13],
+        snare: [4, 12, 14],
+        hihatClosed: [0, 2, 4, 6, 8],
+        crash: [15]
+      });
+    case 3:
+      return buildPatternEvents(16, {
+        kick: [0, 8],
+        snare: [4, 10, 12, 14],
+        snareBrush: [13],
+        hihatClosed: [0, 2, 4, 6],
+        cowbell: [8],
+        crash: [15]
+      });
+    case 4:
+      return buildPatternEvents(16, {
+        kick: [0, 8, 12, 14],
+        snare: [4, 10, 13],
+        snareBrush: [11],
+        hihatClosed: [0, 2, 4, 6],
+        crash: [15]
+      });
+    case 5:
+      return buildPatternEvents(16, {
+        kick: [0, 8, 14],
+        snare: [4, 13],
+        snareBrush: [12],
+        hihatClosed: [0, 2, 4, 6, 8, 10],
+        crash: [15]
+      });
+    case 6:
+      return buildPatternEvents(16, {
+        kick: [0, 12],
+        snare: [4, 10, 14],
+        hihatClosed: [0, 2, 4],
+        cowbell: [6, 8],
+        crash: [15]
+      });
+    case 7:
+      return buildPatternEvents(16, {
+        kick: [0, 4, 8, 13],
+        snare: [4, 12, 14],
+        snareBrush: [11],
+        hihatClosed: [0, 4, 8],
+        hihatOpen: [2, 6],
+        crash: [15]
+      });
     default: return [];
   }
 }
