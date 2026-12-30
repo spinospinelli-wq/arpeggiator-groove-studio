@@ -1,5 +1,5 @@
 import { DrumTrack, DrumType } from './drum-mixer.component';
-import { DrumMeter } from './drum-groove';
+import { createEmptyPatternSteps, DRUM_TRACK_IDS, DrumMeter, DrumPatternSteps, stepCountForMeter } from './drum-groove';
 
 export interface DrumGroovePreset {
   id: string;
@@ -71,20 +71,44 @@ export function adaptDrumSteps(steps: readonly boolean[], targetLength: number):
   return adapted;
 }
 
+export function adaptPatternStepsMap(
+  steps: Partial<Record<DrumType, readonly boolean[]>>,
+  targetLength: number,
+  trackIds: readonly DrumType[] = DRUM_TRACK_IDS
+): DrumPatternSteps {
+  const adapted = createEmptyPatternSteps(targetLength, trackIds);
+  for (const id of trackIds) {
+    const source = steps[id];
+    adapted[id] = source ? adaptDrumSteps(source, targetLength) : Array(Math.max(0, targetLength)).fill(false) as boolean[];
+  }
+  return adapted;
+}
+
+export function stepsForDrumPreset(
+  source: DrumGroovePreset,
+  targetMeter: DrumMeter,
+  trackIds: readonly DrumType[] = DRUM_TRACK_IDS
+): DrumPatternSteps {
+  const sourceLength = stepCountForMeter(source.meter);
+  const targetLength = stepCountForMeter(targetMeter);
+  const rawSteps = createEmptyPatternSteps(sourceLength, trackIds);
+  for (const id of trackIds) {
+    (source.steps[id] ?? []).forEach(index => {
+      if (index >= 0 && index < sourceLength) rawSteps[id][index] = true;
+    });
+  }
+  return adaptPatternStepsMap(rawSteps, targetLength, trackIds);
+}
+
 export function tracksForDrumPreset(
   source: DrumGroovePreset,
   currentTracks: readonly DrumTrack[],
   targetMeter: DrumMeter
 ): DrumTrack[] {
-  const targetLength = targetMeter === '12/8' ? 12 : 16;
-  return currentTracks.map(track => {
-    const sourceSteps = Array(source.meter === '12/8' ? 12 : 16).fill(false) as boolean[];
-    (source.steps[track.id] ?? []).forEach(index => {
-      if (index >= 0 && index < sourceSteps.length) sourceSteps[index] = true;
-    });
-    return {
-      ...track,
-      steps: adaptDrumSteps(sourceSteps, targetLength)
-    };
-  });
+  const trackIds = currentTracks.map(track => track.id);
+  const presetSteps = stepsForDrumPreset(source, targetMeter, trackIds);
+  return currentTracks.map(track => ({
+    ...track,
+    steps: [...presetSteps[track.id]]
+  }));
 }

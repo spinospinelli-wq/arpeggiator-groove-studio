@@ -1,5 +1,13 @@
-import { DrumEffects, DrumTrack } from './drum-mixer.component';
+import { DRUM_FILL_SLOTS, DRUM_TRACK_IDS, DrumFillSlot, stepCountForMeter } from './drum-groove';
+import { DrumEffects, DrumTrack, DrumType } from './drum-mixer.component';
 import { parseSongNotation, serializeSongNotation, SongMeasure } from './song-notation';
+
+export interface SerializedDrumPattern {
+  enabled: boolean;
+  steps: Partial<Record<DrumType, boolean[]>>;
+}
+
+export type SerializedDrumFillPatterns = Partial<Record<DrumFillSlot, SerializedDrumPattern>>;
 
 export const AGSONG_FORMAT = 'ArpeggiatorGrooveStudio';
 export const AGSONG_VERSION = 1;
@@ -25,6 +33,7 @@ export interface AgSongFile {
       fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
       fill16Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
     };
+    patterns?: SerializedDrumFillPatterns;
   };
   mixer: {
     volume: number;
@@ -51,6 +60,7 @@ export interface AgSongState {
     fill8Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
     fill16Pattern: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
   };
+  drumFillPatterns?: SerializedDrumFillPatterns;
 }
 
 export interface SongFileResult {
@@ -88,13 +98,14 @@ export function createAgSongFile(state: AgSongState): AgSongFile {
         steps: [...track.steps],
         ...(track.effects ? { effects: { ...track.effects } } : {})
       })),
-      fill: state.fill
+      ...(state.fill ? { fill: { ...state.fill } } : {}),
+      ...(state.drumFillPatterns ? { patterns: cloneSerializedDrumFillPatterns(state.drumFillPatterns, state.meter) } : {})
     },
     mixer: {
       volume: state.volume,
       playbackStyle: state.playbackStyle,
       omitRoot: state.omitRoot === true,
-      counterDisplayMode: state.counterDisplayMode === 'pie' ? 'pie' : 'numbers'
+      counterDisplayMode: state.counterDisplayMode === 'numbers' ? 'numbers' : 'pie'
     }
   };
 }
@@ -230,6 +241,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
     fill16Pattern: fillRaw['fill16Pattern'] === 0 || fillRaw['fill16Pattern'] === 1 || fillRaw['fill16Pattern'] === 2 || fillRaw['fill16Pattern'] === 3 || fillRaw['fill16Pattern'] === 4 || fillRaw['fill16Pattern'] === 5 || fillRaw['fill16Pattern'] === 6 || fillRaw['fill16Pattern'] === 7 ? fillRaw['fill16Pattern'] : 0
   } : undefined;
 
+  const patterns = parseDrumFillPatterns(drumsRaw['patterns'], meter, warnings);
+
   const mixerRaw = raw['mixer'] && typeof raw['mixer'] === 'object'
     ? raw['mixer'] as Record<string, unknown>
     : {};
@@ -240,7 +253,7 @@ export function parseAgSongJson(source: string): SongFileParseResult {
     ? mixerRaw['playbackStyle']
     : 'block';
   const omitRoot = mixerRaw['omitRoot'] === true;
-  const counterDisplayMode: CounterDisplayMode = mixerRaw['counterDisplayMode'] === 'pie' ? 'pie' : 'numbers';
+  const counterDisplayMode: CounterDisplayMode = mixerRaw['counterDisplayMode'] === 'numbers' ? 'numbers' : 'pie';
 
   return {
     ok: true,
@@ -260,7 +273,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       drums: {
         enabled,
         tracks,
-        ...(fill ? { fill } : {})
+        ...(fill ? { fill } : {}),
+        ...(patterns ? { patterns } : {})
       },
       mixer: {
         volume,
@@ -314,6 +328,83 @@ function parseStructuredMeasures(value: unknown): { measures: SongMeasure[]; err
   }
 
   return { measures, errors };
+}
+
+function cloneSerializedDrumFillPatterns(
+  patterns: SerializedDrumFillPatterns,
+  meter: '4/4' | '12/8'
+): SerializedDrumFillPatterns {
+  const expectedLength = stepCountForMeter(meter);
+  const cloned: SerializedDrumFillPatterns = {};
+  for (const slot of DRUM_FILL_SLOTS) {
+    const candidate = patterns[slot];
+    if (!candidate) continue;
+    const steps: Partial<Record<DrumType, boolean[]>> = {};
+    for (const id of DRUM_TRACK_IDS) {
+      const source = candidate.steps[id];
+      if (!source) continue;
+      const normalized = source.slice(0, expectedLength).map(step => Boolean(step));
+      while (normalized.length < expectedLength) normalized.push(false);
+      steps[id] = normalized;
+    }
+    cloned[slot] = { enabled: candidate.enabled === true, steps };
+  }
+  return cloned;
+}
+
+function parseDrumFillPatterns(
+  rawPatterns: unknown,
+  meter: '4/4' | '12/8',
+  warnings: string[]
+): SerializedDrumFillPatterns | undefined {
+  if (rawPatterns === undefined) return undefined;
+  if (!rawPatterns || typeof rawPatterns !== 'object' || Array.isArray(rawPatterns)) {
+    warnings.push('drums.patterns non è valido: saranno usati i fill predefiniti.');
+    return undefined;
+  }
+
+  const expectedLength = stepCountForMeter(meter);
+  const record = rawPatterns as Record<string, unknown>;
+  const parsed: SerializedDrumFillPatterns = {};
+
+  for (const slot of DRUM_FILL_SLOTS) {
+    if (!(slot in record) || record[slot] === undefined) continue;
+    const candidate = record[slot];
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      warnings.push(`drums.patterns.${slot} non è valido ed è stato ignorato.`);
+      continue;
+    }
+
+    const slotRaw = candidate as Record<string, unknown>;
+    const enabled = typeof slotRaw['enabled'] === 'boolean' ? slotRaw['enabled'] : false;
+    if (typeof slotRaw['enabled'] !== 'boolean') {
+      warnings.push(`drums.patterns.${slot}.enabled mancante o non valido: impostato su false.`);
+    }
+
+    const stepsRaw = slotRaw['steps'];
+    const steps: Partial<Record<DrumType, boolean[]>> = {};
+    if (!stepsRaw || typeof stepsRaw !== 'object' || Array.isArray(stepsRaw)) {
+      warnings.push(`drums.patterns.${slot}.steps non è valido: usati passi vuoti.`);
+    } else {
+      for (const [trackId, value] of Object.entries(stepsRaw as Record<string, unknown>)) {
+        if (!(DRUM_TRACK_IDS as readonly string[]).includes(trackId)) {
+          warnings.push(`Traccia sconosciuta "${trackId}" in drums.patterns.${slot} ignorata.`);
+          continue;
+        }
+        if (!Array.isArray(value)) {
+          warnings.push(`Passi non validi per "${trackId}" in drums.patterns.${slot}: ignorati.`);
+          continue;
+        }
+        const normalized = value.slice(0, expectedLength).map(step => Boolean(step));
+        while (normalized.length < expectedLength) normalized.push(false);
+        steps[trackId as DrumType] = normalized;
+      }
+    }
+
+    parsed[slot] = { enabled, steps };
+  }
+
+  return Object.keys(parsed).length ? parsed : undefined;
 }
 
 export function fileNameForTitle(title: string): string {

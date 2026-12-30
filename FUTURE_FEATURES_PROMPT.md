@@ -179,6 +179,13 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 ## Decisions
 - In the Canzone notation editor, focusing the edit area must not copy or otherwise alter the system clipboard. Provide an explicit copy icon/button positioned outside the edit area on the top-right corner; copy the notation only when the user activates it.
 - Prefer 8 measure cells per row on wide layouts and 4 measure cells per row on narrower layouts; use rectangular cards rather than forcing square dimensions;
+- Phase 10 (implemented — see `PHASE_10_IMPLEMENTATION_STATE.md`):
+  - The 4/8/16-bar editable fill slots edit only the final turnaround bar and **replace** the standard groove on boundary bars (`16 → 8 → 4` precedence). During playback, starting play immediately selects `standard`, and boundary fill bars display the sounding fill grid instead of the standard groove.
+  - Saved songs store optional `drums.patterns` (`fill4`, `fill8`, `fill16` step maps + `enabled`) while keeping `drums.tracks` as the authoritative standard groove and mixer/effects source of truth.
+  - `p.eyebrow` labels are removed across all tabs, and `slot-summary` and groove/fill preview buttons/logic are removed to save space.
+  - Groove presets live inside the expanded `div.meter-switch` bar (with descriptions inside the `<select>`), imply the selected meter, constrain fill template names to that meter (no `/` pairs), and apply immediately unless the target slot has been edited—in which case a modal confirmation dialog protects edits.
+  - Each `div.drum-row` first `<span>` displays name, volume %, and `Attivo`/`Muto`, and toggles an inline drawer containing that track's mixer card with reverb/decay controls immediately visible (no extra click).
+  - The default four-bar counter display (`counterDisplayMode`) is `pie` (`grafico a torta`).
 
 ## Delivery rules
 

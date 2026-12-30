@@ -158,7 +158,7 @@ The notes below show the same recognized qualities with a fixed C root. Octave p
   "mixer": {
     "volume": 80,
     "playbackStyle": "block",
-    "counterDisplayMode": "numbers"
+    "counterDisplayMode": "pie"
   }
 }
 ```
@@ -167,18 +167,25 @@ The `notation.sections` example is abbreviated; exported files contain a structu
 
 ## Drum data
 
-The `drums.tracks` array preserves:
+The `drums` section preserves:
 
-- track ID;
-- track name;
-- every step, including inactive steps;
-- track volume;
-- optional per-track `effects` settings (`wet`, `dry`, `decaySeconds`, and `reverbPreset`); absent settings retain the original sound defaults;
-- the drum enable state.
+- the drum enable state (`drums.enabled`);
+- `drums.tracks`, the authoritative Standard groove steps and mixer state:
+  - track ID;
+  - track name;
+  - every step, including inactive steps;
+  - track volume and mute state;
+  - optional per-track `effects` settings (`wet`, `dry`, `decaySeconds`, and `reverbPreset`); absent settings retain the original sound defaults;
+- optional `drums.fill` (`fill4Pattern`, `fill8Pattern`, `fill16Pattern`) storing the selected Phase 5 fill template IDs (`0`–`7`);
+- optional `drums.patterns` storing the three editable turnaround-bar fill slots (`fill4`, `fill8`, `fill16`). Each slot contains:
+  - `enabled` (boolean);
+  - `steps` (map of track ID → boolean array matching the song meter length: 16 in `4/4`, 12 in `12/8`).
+
+On a 4-, 8-, or 16-bar boundary (precedence `16 → 8 → 4`), an enabled fill slot **replaces** the Standard groove for that final turnaround bar so individual tracks can drop out during a fill. Mixer levels, mute states, and effects always come from `drums.tracks`.
 
 Steps use one boolean per drum grid position. A `4/4` song normally has 16 steps; a `12/8` song normally has 12 steps.
 
-The app's built-in straight rock, hard rock, shuffle, and four-pulse presets are local step-grid data, not remotely fetched assets. Selecting a preset from the other supported meter proportionally adapts its steps. Applying a groove requires confirmation and preserves the track mixer values. Optional effect settings are saved per track; absent effect data retains legacy synthesis defaults.
+The app's built-in straight rock, hard rock, shuffle, and four-pulse presets are local step-grid data, not remotely fetched assets. Selecting a groove preset implies its meter (`4/4` or `12/8`) and applies immediately when the target slot is unedited; selecting a preset or fill template for an edited slot opens a modal confirmation dialog. Track mixer values, mute states, and effects are always preserved. Older files without `drums.patterns` migrate seamlessly by seeding fill slots from `drums.fill` when present; malformed optional entries produce warnings without rejecting the song.
 
 ## Validation and migration
 
@@ -189,7 +196,7 @@ The app's built-in straight rock, hard rock, shuffle, and four-pulse presets are
 - Missing or malformed drum tracks produce warnings.
 - Unknown future format versions produce a migration warning and are validated as best-effort data.
 - The app restores the latest unsaved sessions from browser local storage.
-- `mixer.counterDisplayMode` accepts `numbers` or `pie`; older files without it default to `numbers`.
+- `mixer.counterDisplayMode` accepts `numbers` or `pie`; older files without it default to `pie`.
 
 ## Local file workflow
 

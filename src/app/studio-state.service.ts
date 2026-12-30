@@ -1,8 +1,24 @@
-import { AgSongFile, CounterDisplayMode, parseAgSongJson, serializeAgSong } from './song-file';
+import { AgSongFile, CounterDisplayMode, parseAgSongJson, serializeAgSong, SerializedDrumFillPatterns } from './song-file';
 import { computed, effect, Injectable, OnDestroy, signal } from '@angular/core';
 import { DrumEffects, DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mixer.component';
-import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
-import { DrumGroovePreset, tracksForDrumPreset } from './drum-presets';
+import {
+  buildDrumFill,
+  createEmptyPatternSteps,
+  DRUM_FILL_SLOTS,
+  DRUM_TRACK_IDS,
+  DrumFillEvent,
+  DrumFillPattern,
+  DrumFillPatternsMap,
+  DrumFillSlot,
+  DrumMeter,
+  DrumPatternSlot,
+  fillEventsToStepMap,
+  getBeatDurationSeconds,
+  resolveActivePatternSlot,
+  stepCountForMeter,
+  stepMapToFillEvents
+} from './drum-groove';
+import { adaptPatternStepsMap, DrumGroovePreset, stepsForDrumPreset, tracksForDrumPreset } from './drum-presets';
 import { parseSongNotation } from './song-notation';
 import { analyzeChordInKey, buildBassVoicing, formatDisplayNote, formatKey, parseKey } from './harmony-analysis';
 
@@ -175,6 +191,66 @@ export interface RecentSession {
 }
 
 const FILL_SETTINGS_STORAGE_KEY = 'agsong.drum-fills.v1';
+const DRUM_PATTERNS_STORAGE_KEY = 'agsong.drum-patterns.v1';
+
+function buildDefaultFillSlots(
+  meter: DrumMeter,
+  fill4Pattern: DrumFillPattern,
+  fill8Pattern: DrumFillPattern,
+  fill16Pattern: DrumFillPattern
+): DrumFillPatternsMap {
+  const stepCount = stepCountForMeter(meter);
+  return {
+    fill4: {
+      enabled: fill4Pattern !== 0,
+      steps: fillEventsToStepMap(buildDrumFill(meter, fill4Pattern !== 0 ? fill4Pattern : 1), stepCount)
+    },
+    fill8: {
+      enabled: fill8Pattern !== 0,
+      steps: fillEventsToStepMap(buildDrumFill(meter, fill8Pattern !== 0 ? fill8Pattern : 2), stepCount)
+    },
+    fill16: {
+      enabled: fill16Pattern !== 0,
+      steps: fillEventsToStepMap(buildDrumFill(meter, fill16Pattern !== 0 ? fill16Pattern : 3), stepCount)
+    }
+  };
+}
+
+function loadDrumFillSlots(
+  meter: DrumMeter,
+  fill4Pattern: DrumFillPattern,
+  fill8Pattern: DrumFillPattern,
+  fill16Pattern: DrumFillPattern
+): DrumFillPatternsMap {
+  const defaults = buildDefaultFillSlots(meter, fill4Pattern, fill8Pattern, fill16Pattern);
+  const stepCount = stepCountForMeter(meter);
+  try {
+    if (typeof localStorage === 'undefined') return defaults;
+    const raw = JSON.parse(localStorage.getItem(DRUM_PATTERNS_STORAGE_KEY) ?? 'null') as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
+
+    const loaded: DrumFillPatternsMap = { ...defaults };
+    for (const slot of DRUM_FILL_SLOTS) {
+      const candidate = raw[slot];
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+      const entry = candidate as Record<string, unknown>;
+      const rawSteps = entry['steps'];
+      if (!rawSteps || typeof rawSteps !== 'object' || Array.isArray(rawSteps)) continue;
+      const stepsInput: Partial<Record<DrumType, boolean[]>> = {};
+      for (const id of DRUM_TRACK_IDS) {
+        const trackSteps = (rawSteps as Record<string, unknown>)[id];
+        if (Array.isArray(trackSteps)) stepsInput[id] = trackSteps.map(step => Boolean(step));
+      }
+      loaded[slot] = {
+        enabled: typeof entry['enabled'] === 'boolean' ? entry['enabled'] : defaults[slot].enabled,
+        steps: adaptPatternStepsMap(stepsInput, stepCount)
+      };
+    }
+    return loaded;
+  } catch {
+    return defaults;
+  }
+}
 
 function loadFillPattern(key: 'fill4Pattern' | 'fill8Pattern' | 'fill16Pattern', fallback: DrumFillPattern): DrumFillPattern {
   try {
@@ -198,7 +274,7 @@ export class StudioStateService implements OnDestroy {
   playbackStyle = signal('block');
   simplifiedJazzVoicing = signal(false);
   omitChordRoot = signal(false);
-    counterDisplayMode = signal<CounterDisplayMode>('numbers');
+    counterDisplayMode = signal<CounterDisplayMode>('pie');
   // Descriptive alias for saved/exported code and external callers.
   bassVoicingOmitRoot = this.omitChordRoot;
   waveform = signal<OscillatorType>('sawtooth');
@@ -215,10 +291,18 @@ export class StudioStateService implements OnDestroy {
     { id: 'crash', name: 'Crash Cymbal', steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true], volume: 55, muted: false },
     { id: 'cowbell', name: 'Cowbell', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], volume: 48, muted: false }
   ]);
-  // Independent fill pattern selection
+  // Independent fill pattern selection and editable turnaround-bar slots
   fill4Pattern = signal<DrumFillPattern>(loadFillPattern('fill4Pattern', 1));
   fill8Pattern = signal<DrumFillPattern>(loadFillPattern('fill8Pattern', 0));
   fill16Pattern = signal<DrumFillPattern>(loadFillPattern('fill16Pattern', 0));
+  activeDrumPatternSlot = signal<DrumPatternSlot>('standard');
+  drumFillSlots = signal<DrumFillPatternsMap>(
+    loadDrumFillSlots(this.timeSignature(), this.fill4Pattern(), this.fill8Pattern(), this.fill16Pattern())
+  );
+  private baselineSlotSteps = new Map<DrumPatternSlot, string>();
+  dirtyDrumPatternSlots = signal<Record<DrumPatternSlot, boolean>>({
+    standard: false, fill4: false, fill8: false, fill16: false
+  });
 
   isPlaying = signal(false);
   currentMeasureIndex = signal(0);
@@ -286,6 +370,23 @@ export class StudioStateService implements OnDestroy {
     const ticksPerMeasure = this.timeSignature() === '12/8' ? 24 : 16;
     const ticksPerStep = ticksPerMeasure / this.meterStepCount();
     return Math.floor(this.currentStep() / ticksPerStep) % this.meterStepCount();
+  });
+  displayedDrumPatternSlot = computed<DrumPatternSlot>(() => (
+    this.isPlaying() ? this.playingDrumPatternSlot() : this.activeDrumPatternSlot()
+  ));
+  activeDrumGridTracks = computed<DrumTrack[]>(() => {
+    const slot = this.displayedDrumPatternSlot();
+    const tracks = this.drumTracks();
+    if (slot === 'standard') return tracks;
+    const slotSteps = this.drumFillSlots()[slot].steps;
+    return tracks.map(track => ({
+      ...track,
+      steps: slotSteps[track.id] ?? Array(this.meterStepCount()).fill(false)
+    }));
+  });
+  playingDrumPatternSlot = computed<DrumPatternSlot>(() => {
+    if (!this.isPlaying()) return 'standard';
+    return resolveActivePatternSlot(Math.max(0, this.currentBarCount() - 1), this.drumFillSlots());
   });
   currentChordVoicingNames = computed(() => {
     const measures = this.expandedMeasures();
@@ -374,13 +475,11 @@ export class StudioStateService implements OnDestroy {
 
   private audioCtx: AudioContext | null = null;
   private timerId: number | null = null;
-  private previewTimerId: number | null = null;
   private previewImpulseBuffers = new Map<string, AudioBuffer>();
   private recoveryTimer: number | null = null;
-  isPreviewingDrumPreset = signal(false);
-  previewedDrumPresetId = signal<string | null>(null);
 
   constructor() {
+    this.snapshotAllPatternBaselines();
     effect(() => {
       this.title();
       this.key();
@@ -396,6 +495,7 @@ export class StudioStateService implements OnDestroy {
       this.fill4Pattern();
       this.fill8Pattern();
       this.fill16Pattern();
+      this.drumFillSlots();
       this.persistFillPatterns();
     });
   }
@@ -403,7 +503,6 @@ export class StudioStateService implements OnDestroy {
   ngOnDestroy(): void {
     if (this.recoveryTimer !== null) window.clearTimeout(this.recoveryTimer);
     this.stopPlayback();
-    this.stopDrumPresetPreview();
   }
 
   setTitle(title: string): void { this.title.set(title); }
@@ -426,9 +525,10 @@ export class StudioStateService implements OnDestroy {
     this.title.set('Canzone senza titolo');
     this.key.set('C');
     this.omitChordRoot.set(false);
-      this.counterDisplayMode.set('numbers');
+    this.counterDisplayMode.set('pie');
     this.bpm.set(120);
     this.setTimeSignature('4/4');
+    this.activeDrumPatternSlot.set('standard');
     this.chordProgressionStr.set('C | C | C | C');
   }
 
@@ -454,8 +554,26 @@ export class StudioStateService implements OnDestroy {
       this.fill8Pattern.set(this.validFillPattern(song.drums.fill.fill8Pattern ?? 0));
       this.fill16Pattern.set(this.validFillPattern(song.drums.fill.fill16Pattern ?? 0));
     }
+    if (song.drums.patterns) {
+      const defaults = buildDefaultFillSlots(song.meter, this.fill4Pattern(), this.fill8Pattern(), this.fill16Pattern());
+      const stepCount = stepCountForMeter(song.meter);
+      const nextSlots: DrumFillPatternsMap = { ...defaults };
+      for (const slot of DRUM_FILL_SLOTS) {
+        const saved = song.drums.patterns[slot];
+        if (!saved) continue;
+        nextSlots[slot] = {
+          enabled: saved.enabled === true,
+          steps: adaptPatternStepsMap(saved.steps, stepCount)
+        };
+      }
+      this.drumFillSlots.set(nextSlots);
+    } else if (song.drums.fill) {
+      this.drumFillSlots.set(buildDefaultFillSlots(song.meter, this.fill4Pattern(), this.fill8Pattern(), this.fill16Pattern()));
+    }
+    this.activeDrumPatternSlot.set('standard');
+    this.snapshotAllPatternBaselines();
     this.omitChordRoot.set(song.mixer.omitRoot === true);
-    this.counterDisplayMode.set(song.mixer.counterDisplayMode === 'pie' ? 'pie' : 'numbers');
+    this.counterDisplayMode.set(song.mixer.counterDisplayMode === 'numbers' ? 'numbers' : 'pie');
   }
 
   parseAndApplySong(source: string): { ok: boolean; warnings: string[]; errors: string[] } {
@@ -482,7 +600,8 @@ export class StudioStateService implements OnDestroy {
         fill4Pattern: this.fill4Pattern(),
         fill8Pattern: this.fill8Pattern(),
         fill16Pattern: this.fill16Pattern()
-      }
+      },
+      drumFillPatterns: this.serializeDrumFillSlots()
     })) as AgSongFile;
   }
 
@@ -532,7 +651,21 @@ export class StudioStateService implements OnDestroy {
         fill8Pattern: this.fill8Pattern(),
         fill16Pattern: this.fill16Pattern()
       }));
+      localStorage.setItem(DRUM_PATTERNS_STORAGE_KEY, JSON.stringify(this.serializeDrumFillSlots()));
     } catch {}
+  }
+
+  serializeDrumFillSlots(): SerializedDrumFillPatterns {
+    const slots = this.drumFillSlots();
+    const serialized: SerializedDrumFillPatterns = {};
+    for (const slot of DRUM_FILL_SLOTS) {
+      const steps: Partial<Record<DrumType, boolean[]>> = {};
+      for (const id of DRUM_TRACK_IDS) {
+        steps[id] = [...(slots[slot].steps[id] ?? [])];
+      }
+      serialized[slot] = { enabled: slots[slot].enabled, steps };
+    }
+    return serialized;
   }
 
   setTempo(value: number): void {
@@ -546,7 +679,6 @@ export class StudioStateService implements OnDestroy {
 
   setTimeSignature(timeSignature: '4/4' | '12/8'): void {
     if (this.timeSignature() === timeSignature) return;
-    this.stopDrumPresetPreview();
     const oldCount = this.meterStepCount();
     const newCount = timeSignature === '12/8' ? 12 : 16;
     this.drumTracks.update(tracks => tracks.map(track => {
@@ -554,7 +686,13 @@ export class StudioStateService implements OnDestroy {
       track.steps.forEach((active, index) => { if (active) steps[Math.round(index * newCount / oldCount) % newCount] = true; });
       return { ...track, steps };
     }));
+    this.drumFillSlots.update(slots => ({
+      fill4: { ...slots.fill4, steps: adaptPatternStepsMap(slots.fill4.steps, newCount) },
+      fill8: { ...slots.fill8, steps: adaptPatternStepsMap(slots.fill8.steps, newCount) },
+      fill16: { ...slots.fill16, steps: adaptPatternStepsMap(slots.fill16.steps, newCount) }
+    }));
     this.timeSignature.set(timeSignature);
+    this.snapshotAllPatternBaselines();
     this.currentStep.set(0);
     this.resetTimerIfPlaying();
   }
@@ -567,7 +705,7 @@ export class StudioStateService implements OnDestroy {
 
   togglePlay(): void { this.isPlaying() ? this.stopPlayback() : this.startPlayback(); }
   startPlayback(): void {
-    this.stopDrumPresetPreview();
+    this.activeDrumPatternSlot.set('standard');
     this.getAudioContext();
     this.isPlaying.set(true);
     this.currentStep.set(0);
@@ -619,14 +757,12 @@ export class StudioStateService implements OnDestroy {
     const ticksPerDrumStep = totalTicks / this.meterStepCount();
     const drumStep = Math.floor(barStep / ticksPerDrumStep);
     if (barStep % ticksPerDrumStep === 0) {
-      this.drumTracks().forEach(track => { if (!track.muted && track.steps[drumStep]) this.playDrumSound(track.id); });
-      // Fill boundaries follow the playback timeline, even when a song loop is
-      // shorter than the selected 8- or 16-bar interval.
-      this.getFillEvents(this.currentBarCount() - 1).forEach(event => {
-        if (event.step === drumStep) {
-          const instrument: DrumType = event.instrument === 'snare' ? 'snare' : event.instrument;
-          this.playDrumSound(instrument);
-        }
+      // Data-driven playback: on a fill boundary bar, the active fill slot replaces the standard groove.
+      const activeSlot = resolveActivePatternSlot(this.currentBarCount() - 1, this.drumFillSlots());
+      const slotSteps = activeSlot === 'standard' ? null : this.drumFillSlots()[activeSlot].steps;
+      this.drumTracks().forEach(track => {
+        const active = slotSteps ? Boolean(slotSteps[track.id]?.[drumStep]) : track.steps[drumStep];
+        if (!track.muted && active) this.playDrumSound(track.id);
       });
     }
 
@@ -778,14 +914,81 @@ export class StudioStateService implements OnDestroy {
     return stepIndex % mainBeatStride === 0;
   }
 
+  setActiveDrumPatternSlot(slot: DrumPatternSlot): void {
+    this.activeDrumPatternSlot.set(slot);
+  }
+
+  setFillSlotEnabled(slot: DrumFillSlot, enabled: boolean): void {
+    this.drumFillSlots.update(slots => ({
+      ...slots,
+      [slot]: { ...slots[slot], enabled }
+    }));
+  }
+
+  isDrumPatternDirty(slot: DrumPatternSlot): boolean {
+    return this.dirtyDrumPatternSlots()[slot];
+  }
+
+  private slotStepsSignature(slot: DrumPatternSlot): string {
+    if (slot === 'standard') {
+      return JSON.stringify(Object.fromEntries(this.drumTracks().map(track => [track.id, track.steps])));
+    }
+    const steps = this.drumFillSlots()[slot].steps;
+    return JSON.stringify(Object.fromEntries(DRUM_TRACK_IDS.map(id => [id, steps[id] ?? []])));
+  }
+
+  private snapshotPatternBaseline(slot: DrumPatternSlot): void {
+    this.baselineSlotSteps.set(slot, this.slotStepsSignature(slot));
+    this.dirtyDrumPatternSlots.update(state => state[slot] ? { ...state, [slot]: false } : state);
+  }
+
+  private snapshotAllPatternBaselines(): void {
+    (['standard', 'fill4', 'fill8', 'fill16'] as const).forEach(slot => this.snapshotPatternBaseline(slot));
+  }
+
+  private refreshPatternDirty(slot: DrumPatternSlot): void {
+    const dirty = this.slotStepsSignature(slot) !== this.baselineSlotSteps.get(slot);
+    this.dirtyDrumPatternSlots.update(state => state[slot] === dirty ? state : { ...state, [slot]: dirty });
+  }
+
   toggleDrums(): void { this.drumsEnabled.update(value => !value); }
   toggleDrumStep(trackId: DrumType, stepIndex: number): void {
-    this.drumTracks.update(tracks => tracks.map(track => track.id === trackId
-      ? { ...track, steps: track.steps.map((step, index) => index === stepIndex ? !step : step) }
-      : track));
+    const slot = this.activeDrumPatternSlot();
+    if (slot === 'standard') {
+      this.drumTracks.update(tracks => tracks.map(track => track.id === trackId
+        ? { ...track, steps: track.steps.map((step, index) => index === stepIndex ? !step : step) }
+        : track));
+      this.refreshPatternDirty('standard');
+      return;
+    }
+    this.drumFillSlots.update(slots => {
+      const current = slots[slot];
+      const trackSteps = current.steps[trackId] ?? Array(this.meterStepCount()).fill(false);
+      return {
+        ...slots,
+        [slot]: {
+          ...current,
+          steps: {
+            ...current.steps,
+            [trackId]: trackSteps.map((step, index) => index === stepIndex ? !step : step)
+          }
+        }
+      };
+    });
+    this.refreshPatternDirty(slot);
   }
   clearDrums(): void {
-    this.drumTracks.update(tracks => tracks.map(track => ({ ...track, steps: Array(this.meterStepCount()).fill(false) })));
+    const slot = this.activeDrumPatternSlot();
+    if (slot === 'standard') {
+      this.drumTracks.update(tracks => tracks.map(track => ({ ...track, steps: Array(this.meterStepCount()).fill(false) })));
+      this.refreshPatternDirty('standard');
+      return;
+    }
+    this.drumFillSlots.update(slots => ({
+      ...slots,
+      [slot]: { ...slots[slot], steps: createEmptyPatternSteps(this.meterStepCount()) }
+    }));
+    this.refreshPatternDirty(slot);
   }
   setDrumVolume(change: DrumVolumeChange): void {
     this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
@@ -805,71 +1008,69 @@ export class StudioStateService implements OnDestroy {
   }
 
   applyDrumPreset(preset: DrumGroovePreset): void {
-    this.stopDrumPresetPreview();
-    this.drumTracks.set(tracksForDrumPreset(preset, this.drumTracks(), this.timeSignature()));
+    this.applyDrumPresetToSlot(preset, 'standard');
   }
 
-  previewDrumPreset(preset: DrumGroovePreset): boolean {
-    if (this.isPlaying() || !this.drumsEnabled()) return false;
-    this.stopDrumPresetPreview();
-    const previewTracks = tracksForDrumPreset(preset, this.drumTracks(), this.timeSignature());
-    return this.scheduleDrumPreview(preset.id, step => {
-      previewTracks.forEach(track => {
-        if (track.steps[step] && !track.muted) this.playDrumSound(track.id);
-      });
-    });
-  }
-
-  previewDrumFill(pattern: DrumFillPattern): boolean {
-    if (this.isPlaying() || !this.drumsEnabled() || pattern === 0) return false;
-    const events = buildDrumFill(this.timeSignature(), pattern);
-    if (!events.length) return false;
-    this.stopDrumPresetPreview();
-    return this.scheduleDrumPreview(`fill-${pattern}`, step => {
-      events.filter(event => event.step === step).forEach(event => this.playDrumSound(event.instrument));
-    });
-  }
-
-  private scheduleDrumPreview(id: string, playStep: (step: number) => void): boolean {
-    const ticksPerMeasure = this.getTicksPerMeasure();
-    const ticksPerStep = ticksPerMeasure / this.meterStepCount();
-    let tick = 0;
-    this.isPreviewingDrumPreset.set(true);
-    this.previewedDrumPresetId.set(id);
-
-    const playTick = (): void => {
-      if (tick % ticksPerStep === 0) playStep(tick / ticksPerStep);
-      tick++;
-      if (tick >= ticksPerMeasure) this.stopDrumPresetPreview();
-    };
-
-    playTick();
-    if (tick < ticksPerMeasure) this.previewTimerId = window.setInterval(playTick, this.getTickIntervalMs());
-    return true;
-  }
-
-  stopDrumPresetPreview(): void {
-    if (this.previewTimerId !== null) {
-      window.clearInterval(this.previewTimerId);
-      this.previewTimerId = null;
+  applyDrumPresetToSlot(preset: DrumGroovePreset, slot: DrumPatternSlot): void {
+    if (slot === 'standard') {
+      this.drumTracks.set(tracksForDrumPreset(preset, this.drumTracks(), this.timeSignature()));
+      this.snapshotPatternBaseline('standard');
+      return;
     }
-    this.isPreviewingDrumPreset.set(false);
-    this.previewedDrumPresetId.set(null);
+    const nextSteps = stepsForDrumPreset(preset, this.timeSignature());
+    this.drumFillSlots.update(slots => ({
+      ...slots,
+      [slot]: { ...slots[slot], steps: nextSteps }
+    }));
+    this.snapshotPatternBaseline(slot);
   }
 
-  setFill4Pattern(pattern: number): void { this.fill4Pattern.set(this.validFillPattern(pattern)); }
-  setFill8Pattern(pattern: number): void { this.fill8Pattern.set(this.validFillPattern(pattern)); }
-  setFill16Pattern(pattern: number): void { this.fill16Pattern.set(this.validFillPattern(pattern)); }
+  applyFillTemplateToSlot(pattern: DrumFillPattern, slot: DrumFillSlot): void {
+    const valid = this.validFillPattern(pattern);
+    if (slot === 'fill4') this.fill4Pattern.set(valid);
+    else if (slot === 'fill8') this.fill8Pattern.set(valid);
+    else this.fill16Pattern.set(valid);
+
+    if (valid === 0) {
+      this.setFillSlotEnabled(slot, false);
+      return;
+    }
+
+    const seeded = fillEventsToStepMap(buildDrumFill(this.timeSignature(), valid), this.meterStepCount());
+    this.drumFillSlots.update(slots => ({
+      ...slots,
+      [slot]: { enabled: true, steps: seeded }
+    }));
+    this.snapshotPatternBaseline(slot);
+  }
+
+  applyFillTemplateAsSteps(slot: DrumPatternSlot, pattern: DrumFillPattern): void {
+    const valid = this.validFillPattern(pattern);
+    if (slot !== 'standard') {
+      this.applyFillTemplateToSlot(valid, slot);
+      return;
+    }
+    if (valid === 0) return;
+    const seeded = fillEventsToStepMap(buildDrumFill(this.timeSignature(), valid), this.meterStepCount());
+    this.drumTracks.update(tracks => tracks.map(track => ({
+      ...track,
+      steps: [...(seeded[track.id] ?? Array(this.meterStepCount()).fill(false))]
+    })));
+    this.snapshotPatternBaseline('standard');
+  }
+
+  setFill4Pattern(pattern: number): void { this.applyFillTemplateToSlot(this.validFillPattern(pattern), 'fill4'); }
+  setFill8Pattern(pattern: number): void { this.applyFillTemplateToSlot(this.validFillPattern(pattern), 'fill8'); }
+  setFill16Pattern(pattern: number): void { this.applyFillTemplateToSlot(this.validFillPattern(pattern), 'fill16'); }
 
   private validFillPattern(pattern: number): DrumFillPattern {
     return pattern >= 0 && pattern <= 7 ? pattern as DrumFillPattern : 0;
   }
 
   getFillEvents(measureIndex: number): DrumFillEvent[] {
-    if (isFillBoundary(measureIndex, 16) && this.fill16Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill16Pattern());
-    if (isFillBoundary(measureIndex, 8) && this.fill8Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill8Pattern());
-    if (isFillBoundary(measureIndex, 4) && this.fill4Pattern() !== 0) return buildDrumFill(this.timeSignature(), this.fill4Pattern());
-    return [];
+    const slot = resolveActivePatternSlot(measureIndex, this.drumFillSlots());
+    if (slot === 'standard') return [];
+    return stepMapToFillEvents(this.drumFillSlots()[slot].steps, this.meterStepCount());
   }
 
   private fillInstrumentMatchesTrack(instrument: DrumFillEvent['instrument'], trackId: DrumType): boolean {

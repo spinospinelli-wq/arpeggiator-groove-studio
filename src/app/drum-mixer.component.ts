@@ -39,7 +39,7 @@ export interface DrumEffectsChange {
   selector: 'app-drum-mixer',
   standalone: true,
   template: `
-    <div class="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div [class]="tracks.length === 1 ? 'pt-2 grid grid-cols-1 gap-2' : 'pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3'">
       @for (track of tracks; track track.id) {
         <div class="rounded-xl border border-slate-800 bg-slate-950 p-3">
           <div class="flex justify-between text-xs text-slate-400 mb-2 gap-2">
@@ -58,8 +58,7 @@ export interface DrumEffectsChange {
             [class]="getSliderClass(track.id)"
             class="w-full h-1.5 bg-slate-900 rounded-lg appearance-none cursor-pointer"
           />
-          <details class="drum-effects">
-            <summary>Reverb / decay</summary>
+          <div class="drum-effects">
             <label>Wet {{ track.effects?.wet ?? 0 }}%
               <input type="range" min="0" max="100" [value]="track.effects?.wet ?? 0"
                 (input)="onEffectsInput(track, 'wet', $event)" [attr.aria-label]="track.name + ' reverb wet'" />
@@ -78,7 +77,7 @@ export interface DrumEffectsChange {
                 <option value="room">Room</option><option value="hall">Hall</option><option value="plate">Plate</option>
               </select>
             </label>
-          </details>
+          </div>
         </div>
       }
     </div>

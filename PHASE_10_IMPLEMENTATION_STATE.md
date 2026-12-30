@@ -1,36 +1,58 @@
-# Phase 10 continuation prompt — Drum groove presets
+# Phase 10 implementation state — Drum groove presets & editable patterns
 
-Continue implementation in this workspace from the current code. Read this file and `FUTURE_FEATURES_PROMPT.md` first. **Do not start another phase.** Preserve existing playback, 4/4 and 12/8 support, drum tracks, saved songs, presets, fill behavior, and effect defaults.
+Phase 10 is **implemented**, verified with unit tests and a production build. **Do not start Phase 11 or later without explicit user confirmation.**
 
-## Phase 10 requirements
+## Final implemented design
 
-Phase 10 asks for meter-aware built-in groove presets, safe preview/apply without silently overwriting custom patterns, editable sequencer data, four editable patterns (standard, 4-bar fill, 8-bar fill, 16-bar fill) with a shared step grid and pattern-specific preview/apply controls, plus per-instrument reverb/decay settings persisted in song files.
+- **Four editable one-bar pattern slots (`standard`, `fill4`, `fill8`, `fill16`):**
+  - Each fill slot represents the **final turnaround bar only** (16 steps in `4/4`, 12 steps in `12/8`).
+  - On a 4-, 8-, or 16-bar boundary (precedence `16 → 8 → 4`), an enabled fill slot **replaces** the standard groove for that bar so tracks can drop out naturally during a fill.
+  - Clearing an enabled fill bar leaves it silent rather than falling back to the standard groove.
+  - Audio scheduling in `tick()` is purely data-driven from the resolved active slot's step grid (no pattern-specific branches).
+  - All four slots start distinct out of the box and adapt proportionally when toggling between `4/4` and `12/8`.
+- **Single mixer source of truth:**
+  - `drumTracks` owns track names, `volume`, `muted`, and per-track `effects` (`wet`, `dry`, `decaySeconds`, `reverbPreset`).
+  - Pattern slots store step booleans only (plus `enabled` on `fill4`, `fill8`, and `fill16`), so switching slots or applying presets never duplicates or alters mixer settings.
+- **Compact Groove UI & UX refinements:**
+  - Deleted `p.eyebrow` across all views (`song`, `harmony`, `groove`, `library`, `settings`) and removed `.eyebrow` CSS.
+  - Consolidated `div.meter-switch` into a preset-first control bar with `#groove-preset` (including each preset's description inside the `<option>` at `13px`) and `4/4` / `12/8` meter buttons.
+  - Selecting a groove preset implies its meter (`4/4` or `12/8`, ready for future `3/4`).
+  - Fill template dropdown options are constrained to the selected meter (no `/` paired names).
+  - Selecting a groove preset or fill template applies immediately when the target slot is clean; when edited (`isDrumPatternDirty(slot)` via baseline step signature comparison), a centered modal confirmation dialog (`role="dialog" aria-modal="true"`) guards the custom edits, and canceling or pressing Escape restores the `<select>` value.
+  - Removed groove/fill preview buttons, preview scheduling timers/signals, and the redundant `slot-summary` bar.
+  - Compacted `.pattern-slots` (`min-height: 28px`, tighter padding/gaps, `11px` slot labels, `10px` On/Off toggles).
+  - Starting playback immediately selects `standard` in `.pattern-slot`. While playing, `displayedDrumPatternSlot` tracks `playingDrumPatternSlot` so the step grid, highlight, and cursor display the live fill on boundary bars and return to `standard` afterward. `toggleDrumStep` and `clearDrums` continue targeting `activeDrumPatternSlot()` so edits mid-fill cannot wipe the wrong bar.
+  - Each `div.drum-row` first `<span>` displays `name · volume% · Attivo/Muto` and toggles an inline `.drum-row-drawer` (with `▸` / `▾` arrow) containing that track's `<app-drum-mixer>` card; the standalone mixer grid below `Reset beat` was removed. Reverb and decay controls (`wet`, `dry`, `decaySeconds`, `reverbPreset`) render immediately inside the drawer without a second `<details>` click.
+- **Counter display default:**
+  - Changed the default of `Visualizzazione del contatore 1–2–3–4` (`counterDisplayMode`) from `'numbers'` to `'pie'` (`grafico a torta`) across `StudioStateService` (initial state, `newSong()`, `applySongFile()`), `song-file.ts` (serialization/legacy fallback), and `AGSONG_FORMAT.md`.
+- **Persistence & backward compatibility:**
+  - Added optional `drums.patterns` (`fill4`, `fill8`, `fill16` with `{ enabled, steps }`) in `.groove.json` while keeping `drums.tracks` (standard groove + mixer/effects) and `drums.fill` (template IDs `0`–`7`).
+  - `library.component.ts` `createExportSource()` now exports `fill`, `drumFillPatterns`, and `counterDisplayMode`.
+  - Legacy files without `drums.patterns` migrate seamlessly by seeding from `drums.fill` when present; malformed optional entries emit warnings without rejecting the song.
+  - Browser-local persistence uses `agsong.drum-fills.v1` and `agsong.drum-patterns.v1` alongside recent recovery snapshots.
 
-## Already implemented
+## Key files updated in Phase 10
 
-- `src/app/drum-presets.ts`: local explicit boolean-step groove catalog for straight rock, hard rock, shuffle and four-on-the-floor/pulse patterns for 4/4 and 12/8; proportional meter adaptation; pattern-to-current-tracks conversion. Presets are locally encoded from generic groove descriptions, not downloaded assets. The 4/4 shuffle is an approximation on this app's 16-step grid.
-- `src/app/groove.component.html` / `.ts`: meter-agnostic preset chooser, description and meter adaptation notice, one-bar preview, explicit replace confirmation/cancel, fill audition controls.
-- `src/app/studio-state.service.ts`: preview scheduling, safe apply that preserves per-track volume/mute/effect data, cancellation/guards, per-track effects state, and synthesized reverb/decay routing.
-- `src/app/drum-mixer.component.ts`: per-track wet/dry, decay, reverb preset controls.
-- `src/app/song-file.ts`: optional per-track effects parsing/serialization, clamping values and tolerating older tracks without effect fields.
-- `AGSONG_FORMAT.md`: documents effect and preset behavior.
-- `src/app/app.spec.ts`: tests catalog/meter data, adaptation, preservation of mixer state, preview guards/timing, fill audition, effect validation/legacy data, export persistence, and confirmation cancellation.
-- Prior validation reported passing tests and successful production build; build warns that `src/app/app.css` exceeds configured CSS budget. Verify again after changes.
+- [src/app/drum-groove.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/drum-groove.ts)
+- [src/app/drum-presets.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/drum-presets.ts)
+- [src/app/drum-mixer.component.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/drum-mixer.component.ts)
+- [src/app/studio-state.service.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/studio-state.service.ts)
+- [src/app/groove.component.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/groove.component.ts)
+- [src/app/groove.component.html](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/groove.component.html)
+- [src/app/library.component.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/library.component.ts)
+- [src/app/song-file.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/song-file.ts)
+- [src/app/song.component.html](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/song.component.html)
+- [src/app/harmony.component.html](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/harmony.component.html)
+- [src/app/library.component.html](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/library.component.html)
+- [src/app/settings.component.html](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/settings.component.html)
+- [src/app/app.css](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/app.css)
+- [src/app/app.spec.ts](file:///home/spinelli/projects/arpeggiator-groove-studio/src/app/app.spec.ts)
+- [AGSONG_FORMAT.md](file:///home/spinelli/projects/arpeggiator-groove-studio/AGSONG_FORMAT.md)
+- [FUTURE_FEATURES_PROMPT.md](file:///home/spinelli/projects/arpeggiator-groove-studio/FUTURE_FEATURES_PROMPT.md)
 
-## Work still required
+## Latest verification
 
-The remaining explicit gap is the four **editable** patterns in the prompt. Current fill patterns are existing selector-driven playback overlays from `src/app/drum-groove.ts`; their new preview buttons audition them, but they are not separate editable patterns using the shared sequencer grid. Implement a small coherent increment that:
-
-1. Models standard, 4-bar, 8-bar and 16-bar pattern data explicitly using the existing `DrumTrack`/step vocabulary. Respect both meters and keep pattern playback data-driven (no pattern-specific branches in the audio scheduler).
-2. Provides pattern-specific select/preview/apply controls and a clear shared editing model. Clarify in UI whether a multi-bar fill pattern edits the final bar only or provides multiple bars; do not falsely label a one-bar fill overlay as an editable 4/8/16-bar sequence.
-3. Makes preview deterministic and consistent with what the shared sequencer grid represents. Applying requires explicit replace confirmation and must preserve mixer levels, mute state, and effect settings unless explicitly opted in.
-4. Keeps saved-song compatibility and avoid schema changes unless necessary. If multi-bar custom data must be saved, negotiate/document its serialization and implement validation/migration plus tests; do not silently stash user patterns outside browser-local storage.
-5. Adds tests for pattern distinctness, both meters, boundaries/timing and index correctness, preview, non-destructive/cancel/apply behavior, and relevant persistence. Re-test phase-10 effects.
-
-## Suggested investigation
-
-Inspect current `src/app/drum-presets.ts`, `src/app/drum-groove.ts`, `src/app/groove.component.html`, `src/app/groove.component.ts`, `src/app/studio-state.service.ts`, `src/app/song-file.ts`, `src/app/app.spec.ts`, and `FUTURE_FEATURES_PROMPT.md`. Confirm current workspace/test state before editing. Existing service fills use `buildDrumFill(meter, pattern)` as one-bar events and `getFillEvents(measureIndex)` for 4/8/16-bar boundaries; preserve this playback behavior unless tests justify a targeted correction.
-
-## Delivery rules
-
-Make only Phase 10 changes. Run the complete test suite and production build; report any pre-existing or remaining CSS budget warning. Inspect the Groove view on desktop and smartphone width and check for horizontal overflow. Then summarize the increment, list changed files, request manual testing and confirmation, and stop—do not proceed beyond Phase 10 without user confirmation.
+- **Tests:** `CI=true npm test -- --watch=false` — **91 / 91 passed** (`src/app/app.spec.ts`).
+- **Production build:** `CI=true npm run build` — **succeeded** (`dist/arpeggiator-groove-studio`, initial bundle `387.72 kB` raw / `101.09 kB` est. transfer).
+- **Pre-existing warning:** `src/app/app.css` is `14.45 kB` vs the `10.00 kB` warning budget (under the `16.00 kB` error limit).
+- **Pending manual check:** automated Chrome viewport inspection could not connect (`DevToolsActivePort` missing). Verify the Groove view visually on desktop and smartphone portrait widths (overflow, drawer layout, modal confirmation box, live fill switching during playback, `.groove.json` round-trip).

@@ -7,7 +7,7 @@ import { App } from './app';
 import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChord, parseChordSymbol, parseMeasures, transposeChord, StudioStateService } from './studio-state.service';
 import { parseSongNotation, serializeSongNotation } from './song-notation';
 import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
-import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveFillLength } from './drum-groove';
+import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveActivePatternSlot, resolveFillLength, stepMapToFillEvents } from './drum-groove';
 import { adaptDrumSteps, DRUM_GROOVE_PRESETS, presetsForMeter } from './drum-presets';
 import { analyzeChordInKey, buildBassVoicing, parseKey, relativeKeyName } from './harmony-analysis';
 
@@ -32,20 +32,40 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Drum sequencer');
   });
 
-  it('requires explicit confirmation before replacing a custom groove', async () => {
+  it('applies presets directly when clean and confirms in a dialog only after edits', async () => {
     const harness = await RouterTestingHarness.create('/groove');
     const studio = TestBed.inject(StudioStateService);
+    const select = harness.routeNativeElement?.querySelector('#groove-preset') as HTMLSelectElement;
+
+    // Clean state: selecting a 12/8 preset applies immediately with implied meter and no dialog.
+    select.value = 'shuffle-128';
+    select.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('[role="dialog"]')).toBeNull();
+    expect(studio.timeSignature()).toBe('12/8');
+    expect(studio.meterStepCount()).toBe(12);
+
+    // Fill options are constrained to 12/8 (no slash pairs).
+    const fill128Options = Array.from(harness.routeNativeElement?.querySelectorAll('.fill-controls select')[0]?.querySelectorAll('option') ?? [])
+      .map(option => option.textContent?.trim());
+    expect(fill128Options[1]).toBe('Triplet Gallop');
+    expect(fill128Options.every(label => !label?.includes(' / '))).toBe(true);
+
+    // Edit the current groove -> selecting another preset opens a confirmation dialog box.
+    studio.toggleDrumStep('kick', 1);
     const before = [...studio.drumTracks().find(track => track.id === 'kick')!.steps];
-    const applyButton = Array.from(harness.routeNativeElement?.querySelectorAll('button') ?? [])
-      .find(button => button.textContent?.includes('Apply pattern')) as HTMLButtonElement;
-    applyButton.click();
+    select.value = 'rock-44';
+    select.dispatchEvent(new Event('change'));
     harness.detectChanges();
 
-    expect(harness.routeNativeElement?.textContent).toContain('Replace the current custom drum steps');
+    const dialog = harness.routeNativeElement?.querySelector('[role="dialog"][aria-label="Confirm groove replacement"]');
+    expect(dialog?.textContent).toContain('Replace your edited steps');
     expect(studio.drumTracks().find(track => track.id === 'kick')?.steps).toEqual(before);
-    (harness.routeNativeElement?.querySelector('[aria-label="Confirm groove replacement"] .secondary') as HTMLButtonElement).click();
+    expect(studio.timeSignature()).toBe('12/8');
+    (dialog?.querySelector('.secondary') as HTMLButtonElement).click();
     harness.detectChanges();
     expect(studio.drumTracks().find(track => track.id === 'kick')?.steps).toEqual(before);
+    expect(studio.timeSignature()).toBe('12/8');
   });
 
   it('keeps the selected tonic visible after navigating away from Harmony and back', async () => {
@@ -130,38 +150,6 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(kick).toMatchObject({ volume: 31, muted: true, effects: { wet: 27, dry: 72, decaySeconds: 1.25, reverbPreset: 'hall' } });
   });
 
-  it('does not start preset preview while song playback is active', () => {
-    const studio = TestBed.inject(StudioStateService);
-    studio.isPlaying.set(true);
-    expect(studio.previewDrumPreset(DRUM_GROOVE_PRESETS[0])).toBe(false);
-    expect(studio.isPreviewingDrumPreset()).toBe(false);
-  });
-
-  it('stops the one-bar preset preview at the end of its measure', () => {
-    vi.useFakeTimers();
-    try {
-      const studio = TestBed.inject(StudioStateService);
-      const silentPreset = { ...DRUM_GROOVE_PRESETS[0], steps: {} };
-      expect(studio.previewDrumPreset(silentPreset)).toBe(true);
-      expect(studio.isPreviewingDrumPreset()).toBe(true);
-      vi.advanceTimersByTime(2000);
-      expect(studio.isPreviewingDrumPreset()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('previews the same selected fill events used by the 4/4 and 12/8 scheduler', () => {
-    const studio = TestBed.inject(StudioStateService);
-    expect(studio.previewDrumFill(0)).toBe(false);
-    expect(studio.previewDrumFill(1)).toBe(true);
-    expect(studio.previewedDrumPresetId()).toBe('fill-1');
-    studio.stopDrumPresetPreview();
-    studio.setTimeSignature('12/8');
-    expect(studio.previewDrumFill(2)).toBe(true);
-    studio.stopDrumPresetPreview();
-  });
-
   it('provides live beat and drum cursor values', () => {
     const studio = TestBed.inject(StudioStateService);
     studio.currentStep.set(4);
@@ -185,14 +173,15 @@ describe('Phase 1 routes and shared playback state', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('.four-bar-indicator span.active')?.textContent).toBe('2');
-    studio.counterDisplayMode.set('pie');
-    fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.counter-pie')).toHaveLength(2);
     expect(fixture.nativeElement.querySelectorAll('.four-bar-pie .pie-slice.active')).toHaveLength(1);
     expect(fixture.nativeElement.querySelectorAll('.beat-pie .pie-slice.active')).toHaveLength(1);
     expect(fixture.nativeElement.querySelector('.beat-pie .pie-slice')?.getAttribute('d'))
       .toBe('M20 20 L20 2 A18 18 0 0 1 38 20 Z');
+
+    studio.counterDisplayMode.set('numbers');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.four-bar-indicator span.active')?.textContent).toBe('2');
   });
 
   it('exposes the counter display preference in Settings', async () => {
@@ -200,15 +189,15 @@ describe('Phase 1 routes and shared playback state', () => {
     const studio = TestBed.inject(StudioStateService);
     const selects = harness.routeNativeElement?.querySelectorAll('select');
     const counterSelect = selects?.[selects.length - 1] as HTMLSelectElement;
-    expect(counterSelect.value).toBe('numbers');
+    expect(counterSelect.value).toBe('pie');
     expect(Array.from(counterSelect.options).map(option => option.value)).toEqual(['numbers', 'pie']);
 
-    studio.counterDisplayMode.set('pie');
+    studio.counterDisplayMode.set('numbers');
     harness.detectChanges();
-    expect(counterSelect.value).toBe('pie');
+    expect(counterSelect.value).toBe('numbers');
   });
 
-  it('defaults the counter display to numbers when loading an older song file', () => {
+  it('defaults the counter display to pie when loading an older song file', () => {
     const source = JSON.stringify({
       title: 'Legacy',
       progression: 'C | G7',
@@ -216,7 +205,7 @@ describe('Phase 1 routes and shared playback state', () => {
     });
     const parsed = parseAgSongJson(source);
     expect(parsed.ok).toBe(true);
-    if (parsed.ok) expect(parsed.value.mixer.counterDisplayMode).toBe('numbers');
+    if (parsed.ok) expect(parsed.value.mixer.counterDisplayMode).toBe('pie');
   });
 
   it('clamps tempo and supports ±10 BPM adjustments', () => {
@@ -944,3 +933,254 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(studio.counterDisplayMode()).toBe('pie');
     }
   });
+
+describe('Phase 10 editable drum patterns', () => {
+  beforeEach(() => {
+    try { localStorage.clear(); } catch {}
+    TestBed.configureTestingModule({ providers: [provideRouter(appRoutes)] });
+  });
+
+  it('starts with four distinct editable one-bar pattern grids in 4/4 and adapts all slots to 12/8', () => {
+    const studio = TestBed.inject(StudioStateService);
+    const standardSnap = JSON.stringify(studio.drumTracks().map(t => t.steps));
+    const fill4Snap = JSON.stringify(studio.drumFillSlots().fill4.steps);
+    const fill8Snap = JSON.stringify(studio.drumFillSlots().fill8.steps);
+    const fill16Snap = JSON.stringify(studio.drumFillSlots().fill16.steps);
+
+    expect(new Set([standardSnap, fill4Snap, fill8Snap, fill16Snap]).size).toBe(4);
+    expect(studio.drumTracks().every(t => t.steps.length === 16)).toBe(true);
+    expect(Object.values(studio.drumFillSlots()).every(slot => Object.values(slot.steps).every(steps => steps.length === 16))).toBe(true);
+
+    studio.setTimeSignature('12/8');
+    expect(studio.drumTracks().every(t => t.steps.length === 12)).toBe(true);
+    expect(Object.values(studio.drumFillSlots()).every(slot => Object.values(slot.steps).every(steps => steps.length === 12))).toBe(true);
+  });
+
+  it('isolates edits per slot and preserves mixer volume, mute, and effects across slot switches', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setDrumVolume({ id: 'snare', volume: 63 });
+    studio.setDrumMute({ id: 'hihatOpen', muted: true });
+    studio.setDrumEffects('snare', { wet: 35, dry: 65, decaySeconds: 1.1, reverbPreset: 'plate' });
+
+    const standardKickBefore = [...studio.drumTracks().find(t => t.id === 'kick')!.steps];
+    studio.setActiveDrumPatternSlot('fill4');
+    const fill4KickBefore = studio.drumFillSlots().fill4.steps.kick[0];
+    studio.toggleDrumStep('kick', 0);
+
+    expect(studio.drumFillSlots().fill4.steps.kick[0]).toBe(!fill4KickBefore);
+    expect(studio.drumTracks().find(t => t.id === 'kick')?.steps).toEqual(standardKickBefore);
+    expect(studio.activeDrumGridTracks().find(t => t.id === 'snare')).toMatchObject({
+      volume: 63,
+      effects: { wet: 35, dry: 65, decaySeconds: 1.1, reverbPreset: 'plate' }
+    });
+    expect(studio.activeDrumGridTracks().find(t => t.id === 'hihatOpen')?.muted).toBe(true);
+
+    studio.clearDrums();
+    expect(studio.drumFillSlots().fill4.enabled).toBe(true);
+    expect(Object.values(studio.drumFillSlots().fill4.steps).every(steps => steps.every(step => !step))).toBe(true);
+    expect(studio.drumTracks().find(t => t.id === 'kick')?.steps).toEqual(standardKickBefore);
+  });
+
+  it('replaces the standard groove on 4/8/16-bar boundaries with 16->8->4 precedence', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setFillSlotEnabled('fill4', true);
+    studio.setFillSlotEnabled('fill8', true);
+    studio.setFillSlotEnabled('fill16', true);
+
+    expect(resolveActivePatternSlot(0, studio.drumFillSlots())).toBe('standard');
+    expect(resolveActivePatternSlot(3, studio.drumFillSlots())).toBe('fill4');
+    expect(resolveActivePatternSlot(7, studio.drumFillSlots())).toBe('fill8');
+    expect(resolveActivePatternSlot(15, studio.drumFillSlots())).toBe('fill16');
+
+    // Verify scheduler plays only the fill slot's steps on bar 4 (no standard hi-hat bleed).
+    const played: string[] = [];
+    vi.spyOn(studio as unknown as { playDrumSound: (id: string) => void }, 'playDrumSound')
+      .mockImplementation((id: string) => { played.push(id); });
+    vi.spyOn(studio as unknown as { playSound: () => void }, 'playSound')
+      .mockImplementation(() => {});
+
+    studio.setActiveDrumPatternSlot('fill4');
+    studio.clearDrums();
+    studio.toggleDrumStep('crash', 15);
+    studio.currentBarCount.set(4);
+    studio.currentStep.set(0);
+    studio.isPlaying.set(true);
+
+    // Step through all 16 ticks of bar 4; only crash on step 15 should trigger.
+    for (let tick = 0; tick < 16; tick++) {
+      (studio as unknown as { tick: () => void }).tick();
+    }
+    expect(played).toEqual(['crash']);
+
+    // Clearing a fill bar while enabled plays silence instead of falling back to standard.
+    played.length = 0;
+    studio.clearDrums();
+    studio.currentBarCount.set(4);
+    studio.currentStep.set(0);
+    for (let tick = 0; tick < 16; tick++) {
+      (studio as unknown as { tick: () => void }).tick();
+    }
+    expect(played).toEqual([]);
+    expect(studio.getFillEvents(3)).toEqual([]);
+  });
+
+  it('confirms fill template changes in a dialog only when the target fill slot is edited', async () => {
+    const harness = await RouterTestingHarness.create('/groove');
+    const studio = TestBed.inject(StudioStateService);
+
+    // Confirm 4/4 fill labels have no slash pairs and no eyebrow or slot-summary clutter.
+    expect(harness.routeNativeElement?.querySelector('p.eyebrow')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.slot-summary')).toBeNull();
+    const fillSelect = harness.routeNativeElement?.querySelector('.fill-controls select') as HTMLSelectElement;
+    expect(fillSelect.options[1].textContent?.trim()).toBe('Sixteenth Rock');
+    expect(Array.from(fillSelect.options).every(opt => !opt.textContent?.includes(' / '))).toBe(true);
+
+    // Switch to 4-bar fill slot and edit a step -> changing the dropdown opens a modal confirmation dialog.
+    const slotButtons = Array.from(harness.routeNativeElement?.querySelectorAll('.pattern-slot .slot-select') ?? []) as HTMLButtonElement[];
+    slotButtons[1].click();
+    harness.detectChanges();
+    expect(studio.activeDrumPatternSlot()).toBe('fill4');
+    studio.toggleDrumStep('cowbell', 1);
+    const beforeSteps = JSON.stringify(studio.drumFillSlots().fill4.steps);
+
+    fillSelect.value = '6';
+    fillSelect.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(JSON.stringify(studio.drumFillSlots().fill4.steps)).toBe(beforeSteps);
+    const dialog = harness.routeNativeElement?.querySelector('[role="dialog"][aria-label="Confirm groove replacement"]');
+    expect(dialog?.textContent).toContain('4-bar fill (bar 4)');
+
+    // Cancel keeps custom steps untouched.
+    (dialog?.querySelector('.secondary') as HTMLButtonElement).click();
+    harness.detectChanges();
+    expect(JSON.stringify(studio.drumFillSlots().fill4.steps)).toBe(beforeSteps);
+
+    // Confirm replaces the slot with template 6 while keeping mixer state intact.
+    studio.setDrumVolume({ id: 'cowbell', volume: 77 });
+    fillSelect.value = '6';
+    fillSelect.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    (harness.routeNativeElement?.querySelector('[role="dialog"][aria-label="Confirm groove replacement"] button') as HTMLButtonElement).click();
+    harness.detectChanges();
+
+    expect(stepMapToFillEvents(studio.drumFillSlots().fill4.steps, 16)).toEqual(buildDrumFill('4/4', 6));
+    expect(studio.drumTracks().find(t => t.id === 'cowbell')?.volume).toBe(77);
+  });
+
+  it('round-trips drums.patterns with effects and handles legacy/malformed pattern data', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setActiveDrumPatternSlot('fill8');
+    studio.setFillSlotEnabled('fill8', true);
+    studio.clearDrums();
+    studio.toggleDrumStep('cowbell', 5);
+    studio.setDrumEffects('cowbell', { wet: 42, dry: 58, decaySeconds: 0.9, reverbPreset: 'hall' });
+
+    const serialized = serializeAgSong({
+      title: 'Pattern Test',
+      key: 'C',
+      meter: '4/4',
+      tempo: 112,
+      notationText: 'C | G | Am | F',
+      drumsEnabled: true,
+      drumTracks: studio.drumTracks(),
+      volume: 80,
+      playbackStyle: 'block',
+      fill: { fill4Pattern: 1, fill8Pattern: 2, fill16Pattern: 3 },
+      drumFillPatterns: studio.serializeDrumFillSlots()
+    });
+
+    const parsed = parseAgSongJson(serialized);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.drums.patterns?.fill8?.enabled).toBe(true);
+    expect(parsed.value.drums.patterns?.fill8?.steps.cowbell?.[5]).toBe(true);
+    expect(parsed.value.drums.tracks.find(t => t.id === 'cowbell')?.effects).toEqual({
+      wet: 42, dry: 58, decaySeconds: 0.9, reverbPreset: 'hall'
+    });
+
+    // Legacy file without drums.patterns still loads cleanly and seeds from drums.fill.
+    const legacy = JSON.parse(serialized);
+    delete legacy.drums.patterns;
+    const legacyParsed = parseAgSongJson(JSON.stringify(legacy));
+    expect(legacyParsed.ok).toBe(true);
+    if (legacyParsed.ok) {
+      expect(legacyParsed.value.drums.patterns).toBeUndefined();
+      studio.applySongFile(legacyParsed.value);
+      expect(studio.drumFillSlots().fill8.enabled).toBe(true);
+      expect(stepMapToFillEvents(studio.drumFillSlots().fill8.steps, 16)).toEqual(buildDrumFill('4/4', 2));
+    }
+
+    // Malformed drums.patterns emits warnings instead of crashing import.
+    const malformed = JSON.parse(serialized);
+    malformed.drums.patterns = { fill4: { enabled: 'yes', steps: { bogusTrack: [true] } } };
+    const malformedParsed = parseAgSongJson(JSON.stringify(malformed));
+    expect(malformedParsed.ok).toBe(true);
+    if (malformedParsed.ok) {
+      expect(malformedParsed.warnings.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('switches the selected slot to standard on play start and shows active fill grids during fill bars', async () => {
+    const harness = await RouterTestingHarness.create('/groove');
+    const studio = TestBed.inject(StudioStateService);
+    vi.spyOn(studio as unknown as { getAudioContext: () => unknown }, 'getAudioContext').mockReturnValue({});
+    vi.spyOn(studio as unknown as { tick: () => void }, 'tick').mockImplementation(() => {});
+
+    studio.setActiveDrumPatternSlot('fill8');
+    studio.setFillSlotEnabled('fill4', true);
+    studio.clearDrums();
+    studio.setActiveDrumPatternSlot('fill4');
+    studio.clearDrums();
+    studio.toggleDrumStep('crash', 15);
+    studio.setActiveDrumPatternSlot('fill8');
+    harness.detectChanges();
+    expect(studio.displayedDrumPatternSlot()).toBe('fill8');
+
+    // Starting playback immediately selects the standard groove slot.
+    studio.startPlayback();
+    harness.detectChanges();
+    expect(studio.activeDrumPatternSlot()).toBe('standard');
+    expect(studio.displayedDrumPatternSlot()).toBe('standard');
+    const slotDivs = harness.routeNativeElement?.querySelectorAll('.pattern-slot') ?? [];
+    expect(slotDivs[0]?.classList.contains('selected')).toBe(true);
+
+    // Entering bar 4 displays the fill4 grid (not standard) and marks fill4 selected/playing.
+    studio.currentBarCount.set(4);
+    harness.detectChanges();
+    expect(studio.displayedDrumPatternSlot()).toBe('fill4');
+    expect(slotDivs[1]?.classList.contains('selected')).toBe(true);
+    expect(slotDivs[1]?.classList.contains('playing')).toBe(true);
+    expect(studio.activeDrumGridTracks().find(t => t.id === 'crash')?.steps[15]).toBe(true);
+    expect(studio.activeDrumGridTracks().find(t => t.id === 'kick')?.steps[0]).toBe(false);
+
+    studio.stopPlayback();
+    harness.detectChanges();
+    expect(studio.displayedDrumPatternSlot()).toBe('standard');
+  });
+
+  it('shows volume and activeness in each drum-row span and toggles its mixer card on click', async () => {
+    const harness = await RouterTestingHarness.create('/groove');
+    const studio = TestBed.inject(StudioStateService);
+    const firstRow = harness.routeNativeElement?.querySelector('.drum-row');
+    const label = firstRow?.querySelector('span') as HTMLElement;
+
+    expect(label.textContent?.trim()).toContain('75%');
+    expect(label.textContent?.trim()).toContain('Attivo');
+    expect(harness.routeNativeElement?.querySelectorAll('app-drum-mixer').length).toBe(0);
+
+    label.click();
+    harness.detectChanges();
+    expect(firstRow?.querySelectorAll('app-drum-mixer').length).toBe(1);
+    expect(label.getAttribute('aria-expanded')).toBe('true');
+
+    studio.setDrumMute({ id: 'kick', muted: true });
+    studio.setDrumVolume({ id: 'kick', volume: 42 });
+    harness.detectChanges();
+    expect(label.textContent?.trim()).toContain('42%');
+    expect(label.textContent?.trim()).toContain('Muto');
+
+    label.click();
+    harness.detectChanges();
+    expect(firstRow?.querySelectorAll('app-drum-mixer').length).toBe(0);
+  });
+});

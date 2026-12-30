@@ -113,7 +113,14 @@ export class LibraryComponent {
       drumTracks: this.studio.drumTracks(),
       volume: this.studio.volume(),
       playbackStyle: this.studio.playbackStyle(),
-      omitRoot: this.studio.omitChordRoot()
+      omitRoot: this.studio.omitChordRoot(),
+      counterDisplayMode: this.studio.counterDisplayMode(),
+      fill: {
+        fill4Pattern: this.studio.fill4Pattern(),
+        fill8Pattern: this.studio.fill8Pattern(),
+        fill16Pattern: this.studio.fill16Pattern()
+      },
+      drumFillPatterns: this.studio.serializeDrumFillSlots()
     });
   }
 }
