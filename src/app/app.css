@@ -56,7 +56,10 @@ app-drum-mixer { display:block; }
 .notation-measure.repeat-ended { padding-right:26px; }
 .notation-measure.repeat-started.repeat-ended { padding-left:26px; padding-right:26px; }
 .notation-measure .measure-notation { align-items:flex-start; align-content:flex-start; flex-wrap:nowrap !important; min-width:0; }
-.ending-marker { position:absolute; top:7px; left:12px; color:#67e8f9; font-size:12px; font-weight:800; line-height:1.2; }
+.measure-header { position:absolute; top:7px; left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; pointer-events:none; }
+.measure-top-left { display:flex; align-items:center; gap:6px; min-width:0; flex:0 1 auto; }
+.section-marker,.ending-marker { color:#67e8f9; font-size:12px; font-weight:800; line-height:1.2; white-space:nowrap; }
+.section-marker { overflow:hidden; text-overflow:ellipsis; }
 .repeat-marker { position:absolute; top:50%; width:12px; height:42px; color:#67e8f9; transform:translateY(-50%); }
 .repeat-marker::before { position:absolute; top:0; bottom:0; width:1px; background:currentColor; content:""; }
 .repeat-marker::after { position:absolute; top:calc(50% - 4px); width:3px; height:3px; border-radius:50%; background:currentColor; box-shadow:0 7px currentColor; content:""; }
@@ -66,7 +69,7 @@ app-drum-mixer { display:block; }
 .repeat-end { right:7px; }
 .repeat-end::before { right:2px; }
 .repeat-end::after { left:2px; }
-.measure-harmony { position:absolute; top:7px; right:12px; overflow:hidden; max-width:calc(100% - 24px); color:#cbd5e1; font-size:11px; font-weight:700; line-height:1.2; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
+.measure-harmony { overflow:hidden; min-width:0; flex:0 1 auto; color:#cbd5e1; font-size:11px; font-weight:700; line-height:1.2; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
 .notation-measure .chord-symbol { color:#67e8f9; font-size:clamp(17px,2vw,23px); line-height:1.2; }
 .library-meta { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .library-meta label { margin-bottom:0 !important; }
@@ -100,6 +103,7 @@ app-drum-mixer { display:block; }
 @media (max-width:640px) {
   .notation-measures { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .notation-measure { min-height:92px; padding:24px 8px 10px; }
+  .measure-header { left:8px; right:8px; }
   .notation-measure.repeat-started { padding-left:20px; }
   .notation-measure.repeat-ended { padding-right:20px; }
   .notation-measure .chord-symbol { font-size:15px; }

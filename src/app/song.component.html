@@ -64,18 +64,22 @@
                 [class.repeat-started]="item.measure.repeatStart"
                 [class.repeat-ended]="item.measure.repeatEnd"
               >
-                <small class="measure-harmony" aria-label="Interpretazione armonica">
-                  {{ getMeasureHarmonyLabel(item.measure.chords) }}
-                </small>
+                <header class="measure-header">
+                  <span class="measure-top-left">
+                    @if (item.measure.sectionLabel) {
+                      <span class="section-marker" [attr.aria-label]="'Sezione ' + item.measure.sectionLabel">{{ item.measure.sectionLabel }}</span>
+                    }
+                    @if (item.measure.ending) {
+                      <span class="ending-marker">{{ item.measure.ending }}.</span>
+                    }
+                  </span>
+                  <small class="measure-harmony" aria-label="Interpretazione armonica">
+                    {{ getMeasureHarmonyLabel(item.measure.chords) }}
+                  </small>
+                </header>
                 <div class="measure-notation" aria-label="Notazione della battuta">
-                  @if (item.measure.sectionLabel) {
-                    <strong class="notation-marker">{{ item.measure.sectionLabel }}:</strong>
-                  }
                   @if (item.measure.repeatStart) {
                     <span class="repeat-marker repeat-start" aria-label="Inizio ripetizione"></span>
-                  }
-                  @if (item.measure.ending) {
-                    <span class="ending-marker">{{ item.measure.ending }}.</span>
                   }
                   @for (chord of item.measure.chords; track chordIdx; let chordIdx = $index) {
                     <strong

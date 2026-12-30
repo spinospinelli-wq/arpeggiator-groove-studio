@@ -861,6 +861,28 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(labels).toEqual(['I', 'vi', 'V7', 'II7', 'IV · V7']);
   });
 
+  it('renders section labels in the upper-left corner of each section first cell like endings', async () => {
+    const harness = await RouterTestingHarness.create('/song');
+    const studio = TestBed.inject(StudioStateService);
+    studio.setChordProgression('A:\n| C | Am | B:\n| F | G7 | C:\n| Em | Outro:\n| 1. D- | 2. G7 |');
+    harness.detectChanges();
+
+    const measures = Array.from(harness.routeNativeElement?.querySelectorAll('.notation-measure') ?? []);
+    expect(measures).toHaveLength(7);
+
+    const sectionMarkers = measures.map(
+      measure => measure.querySelector('.measure-top-left .section-marker')?.textContent?.trim() ?? null
+    );
+    expect(sectionMarkers).toEqual(['A', null, 'B', null, 'C', 'Outro', null]);
+
+    const endingMarkers = measures.map(
+      measure => measure.querySelector('.measure-top-left .ending-marker')?.textContent?.trim() ?? null
+    );
+    expect(endingMarkers).toEqual([null, null, null, null, null, '1.', '2.']);
+
+    expect(measures[0]?.querySelector('.measure-notation .notation-marker')).toBeNull();
+  });
+
   it('shows chord tones and parenthesizes tones omitted from the Harmony voicing', () => {
     const studio = TestBed.inject(StudioStateService);
     studio.setChordProgression('C7b9');

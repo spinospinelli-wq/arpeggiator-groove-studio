@@ -45,10 +45,8 @@ Introduce a song structure model that supports measures, sections, repeats, labe
 - measure-based data;
 - repeat signs (`ritornello` / repeat barlines); a good choice would be `|:` and `:|`;
 - repeat with multiple endings: `1.` and `2.`;
-- section labels: `A`, `B`, `C`, and custom labels;
+- section labels: `A`, `B`, `C`, and custom labels; these labels must be shown in small type in the upper left corner of the first cell, just like 1. and 2. for multiple endings
 - an optional section label shown above the relevant measures.
-
-Keep the existing pipe-separated text input working. Add a structured notation editor in addition to the text input, and add enough data to let playback expand repeats and multiple endings correctly. Store user-facing names in Italian and/or English consistently with the existing UI.
 
 ## Phase 4 — File-based song storage
 
@@ -196,3 +194,4 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - Include loading, empty, disabled, and error states for new UI.
 - Keep all web audio initialization behind an explicit user action when required by browser policies.
 - Verify the final app on a desktop browser and at least one smartphone-size viewport.
+- Each implementation action should increment the third element of the semantic version. The program should display near `Arpeggiator & Groove Studio` the three-compoment version number.
