@@ -6,6 +6,36 @@
     <button type="button" [class.selected]="studio.timeSignature() === '4/4'" (click)="studio.setTimeSignature('4/4')">4/4</button>
     <button type="button" [class.selected]="studio.timeSignature() === '12/8'" (click)="studio.setTimeSignature('12/8')">12/8</button>
   </div>
+  <section class="groove-presets" aria-labelledby="groove-presets-title">
+    <h3 id="groove-presets-title">Groove presets</h3>
+    <p>Patterns are original step-grid arrangements based on common rock, shuffle and dance grooves. Applying one replaces the current steps; mixer levels and mute settings stay unchanged. References: <a href="https://www.drumpracticepro.com/learn/grooves" target="_blank" rel="noopener noreferrer">common groove forms</a>, <a href="https://bangthedrumschool.com/guide/4-4-drum-beats/" target="_blank" rel="noopener noreferrer">4/4 backbeat</a>, <a href="https://drumhelper.com/learning-drums/shuffle-grooves-and-drum-beats/" target="_blank" rel="noopener noreferrer">shuffle feel</a>.</p>
+    <label for="groove-preset">Pattern</label>
+    <select id="groove-preset" [ngModel]="selectedPresetId()" (ngModelChange)="selectedPresetId.set($event)">
+      @for (preset of presets; track preset.id) {
+        <option [value]="preset.id">{{ preset.name }} · {{ preset.meter }}</option>
+      }
+    </select>
+    <p class="preset-description">{{ selectedPreset().description }}</p>
+    @if (selectedPreset().meter !== studio.timeSignature()) {
+      <p class="preset-adaptation" role="status">This pattern is written for {{ selectedPreset().meter }} and will be proportionally adapted to {{ studio.timeSignature() }}.</p>
+    }
+    <div class="button-row">
+      <button type="button" (click)="previewPreset()" [disabled]="studio.isPlaying() || !studio.drumsEnabled()">
+        {{ studio.isPreviewingDrumPreset() ? 'Stop preview' : 'Preview one bar' }}
+      </button>
+      <button type="button" (click)="requestApply()">Apply pattern…</button>
+    </div>
+    @if (studio.isPlaying() || !studio.drumsEnabled()) {
+      <p class="preset-adaptation" role="status">Stop song playback and enable the drum machine to preview a groove.</p>
+    }
+    @if (pendingApply(); as pending) {
+      <div class="preset-confirm" role="group" aria-label="Confirm groove replacement">
+        <p>Replace the current custom drum steps with <strong>{{ pending.name }}</strong>? This can be undone by loading a saved song or choosing another pattern.</p>
+        <button type="button" (click)="confirmApply()">Replace steps</button>
+        <button type="button" class="secondary" (click)="cancelApply()">Keep current groove</button>
+      </div>
+    }
+  </section>
   <div class="drum-grid">
     @for (track of studio.drumTracks(); track track.id) {
       <div class="drum-row"><span>{{ track.name }}</span>
@@ -18,7 +48,7 @@
     }
   </div>
   <button type="button" class="secondary" (click)="studio.clearDrums()">Reset beat</button>
-  <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" (muteChange)="studio.setDrumMute($event)" />
+  <app-drum-mixer [tracks]="studio.drumTracks()" (volumeChange)="studio.setDrumVolume($event)" (muteChange)="studio.setDrumMute($event)" (effectsChange)="studio.setDrumEffects($event.id, $event.effects)" />
   <div class="fill-controls">
     <label>4-bar fill
       <select [ngModel]="studio.fill4Pattern()" (ngModelChange)="studio.setFill4Pattern(+$event)">
@@ -31,6 +61,7 @@
         <option [value]="6">Bonham Stair / Cowbell Triplets</option>
         <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
       </select>
+      <button type="button" class="fill-preview" (click)="previewFill(studio.fill4Pattern())" [disabled]="studio.fill4Pattern() === 0 || studio.isPlaying() || !studio.drumsEnabled()">Preview 4-bar fill</button>
     </label>
     <label>8-bar fill
       <select [ngModel]="studio.fill8Pattern()" (ngModelChange)="studio.setFill8Pattern(+$event)">
@@ -43,6 +74,7 @@
         <option [value]="6">Bonham Stair / Cowbell Triplets</option>
         <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
       </select>
+      <button type="button" class="fill-preview" (click)="previewFill(studio.fill8Pattern())" [disabled]="studio.fill8Pattern() === 0 || studio.isPlaying() || !studio.drumsEnabled()">Preview 8-bar fill</button>
     </label>
     <label>16-bar fill
       <select [ngModel]="studio.fill16Pattern()" (ngModelChange)="studio.setFill16Pattern(+$event)">
@@ -55,6 +87,7 @@
         <option [value]="6">Bonham Stair / Cowbell Triplets</option>
         <option [value]="7">Disco Backdraft / Gospel Turnaround</option>
       </select>
+      <button type="button" class="fill-preview" (click)="previewFill(studio.fill16Pattern())" [disabled]="studio.fill16Pattern() === 0 || studio.isPlaying() || !studio.drumsEnabled()">Preview 16-bar fill</button>
     </label>
   </div>
 </section>

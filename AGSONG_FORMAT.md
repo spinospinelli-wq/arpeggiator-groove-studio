@@ -173,9 +173,12 @@ The `drums.tracks` array preserves:
 - track name;
 - every step, including inactive steps;
 - track volume;
+- optional per-track `effects` settings (`wet`, `dry`, `decaySeconds`, and `reverbPreset`); absent settings retain the original sound defaults;
 - the drum enable state.
 
 Steps use one boolean per drum grid position. A `4/4` song normally has 16 steps; a `12/8` song normally has 12 steps.
+
+The app's built-in straight rock, hard rock, shuffle, and four-pulse presets are local step-grid data, not remotely fetched assets. Selecting a preset from the other supported meter proportionally adapts its steps. Applying a groove requires confirmation and preserves the track mixer values. Optional effect settings are saved per track; absent effect data retains legacy synthesis defaults.
 
 ## Validation and migration
 

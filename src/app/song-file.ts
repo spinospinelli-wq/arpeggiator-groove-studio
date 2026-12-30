@@ -1,4 +1,4 @@
-import { DrumTrack } from './drum-mixer.component';
+import { DrumEffects, DrumTrack } from './drum-mixer.component';
 import { parseSongNotation, serializeSongNotation, SongMeasure } from './song-notation';
 
 export const AGSONG_FORMAT = 'ArpeggiatorGrooveStudio';
@@ -85,7 +85,8 @@ export function createAgSongFile(state: AgSongState): AgSongFile {
       enabled: state.drumsEnabled,
       tracks: state.drumTracks.map(track => ({
         ...track,
-        steps: [...track.steps]
+        steps: [...track.steps],
+        ...(track.effects ? { effects: { ...track.effects } } : {})
       })),
       fill: state.fill
     },
@@ -188,6 +189,22 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       : [];
     const expectedLength = meter === '12/8' ? 12 : 16;
     while (steps.length < expectedLength) steps.push(false);
+    const effectsRaw = track['effects'] && typeof track['effects'] === 'object' && !Array.isArray(track['effects'])
+      ? track['effects'] as Record<string, unknown>
+      : null;
+    let effects: DrumEffects | undefined;
+    if (effectsRaw) {
+      const preset = effectsRaw['reverbPreset'];
+      effects = {
+        wet: typeof effectsRaw['wet'] === 'number' && Number.isFinite(effectsRaw['wet'])
+          ? Math.max(0, Math.min(100, Math.round(effectsRaw['wet']))) : 0,
+        dry: typeof effectsRaw['dry'] === 'number' && Number.isFinite(effectsRaw['dry'])
+          ? Math.max(0, Math.min(100, Math.round(effectsRaw['dry']))) : 100,
+        decaySeconds: typeof effectsRaw['decaySeconds'] === 'number' && Number.isFinite(effectsRaw['decaySeconds'])
+          ? Math.max(0.05, Math.min(3, effectsRaw['decaySeconds'])) : 0.2,
+        reverbPreset: preset === 'hall' || preset === 'plate' ? preset : 'room'
+      };
+    }
     tracks.push({
       id: track['id'] as DrumTrack['id'],
       name: track['name'],
@@ -195,7 +212,8 @@ export function parseAgSongJson(source: string): SongFileParseResult {
       volume: typeof track['volume'] === 'number'
         ? Math.max(0, Math.min(100, Math.round(track['volume'])))
         : 50,
-      muted: track['muted'] === true
+      muted: track['muted'] === true,
+      ...(effects ? { effects } : {})
     });
   }
 

@@ -8,6 +8,7 @@ import { chordUsesFlats, getArpeggioNote, midiNoteName, midiNoteNames, parseChor
 import { parseSongNotation, serializeSongNotation } from './song-notation';
 import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } from './song-file';
 import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveFillLength } from './drum-groove';
+import { adaptDrumSteps, DRUM_GROOVE_PRESETS, presetsForMeter } from './drum-presets';
 import { analyzeChordInKey, buildBassVoicing, parseKey, relativeKeyName } from './harmony-analysis';
 
 describe('Phase 1 routes and shared playback state', () => {
@@ -29,6 +30,22 @@ describe('Phase 1 routes and shared playback state', () => {
     const harness = await RouterTestingHarness.create('/groove');
     await harness.navigateByUrl('/groove');
     expect(harness.routeNativeElement?.textContent).toContain('Drum sequencer');
+  });
+
+  it('requires explicit confirmation before replacing a custom groove', async () => {
+    const harness = await RouterTestingHarness.create('/groove');
+    const studio = TestBed.inject(StudioStateService);
+    const before = [...studio.drumTracks().find(track => track.id === 'kick')!.steps];
+    const applyButton = Array.from(harness.routeNativeElement?.querySelectorAll('button') ?? [])
+      .find(button => button.textContent?.includes('Apply pattern')) as HTMLButtonElement;
+    applyButton.click();
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain('Replace the current custom drum steps');
+    expect(studio.drumTracks().find(track => track.id === 'kick')?.steps).toEqual(before);
+    (harness.routeNativeElement?.querySelector('[aria-label="Confirm groove replacement"] .secondary') as HTMLButtonElement).click();
+    harness.detectChanges();
+    expect(studio.drumTracks().find(track => track.id === 'kick')?.steps).toEqual(before);
   });
 
   it('keeps the selected tonic visible after navigating away from Harmony and back', async () => {
@@ -57,7 +74,7 @@ describe('Phase 1 routes and shared playback state', () => {
 
     expect(studio.fill4Pattern()).toBe(3);
     expect(studio.fill8Pattern()).toBe(5);
-    const selects = harness.routeNativeElement?.querySelectorAll('select');
+    const selects = harness.routeNativeElement?.querySelectorAll<HTMLSelectElement>('.fill-controls select');
     expect(selects?.[0].value).toBe('3');
     expect(selects?.[1].value).toBe('5');
   });
@@ -88,6 +105,61 @@ describe('Phase 1 routes and shared playback state', () => {
     expect(initialCount).toBe(7);
     expect(studio.meterStepCount()).toBe(12);
     expect(studio.drumTracks().every(track => track.steps.length === 12)).toBe(true);
+  });
+
+  it('provides distinct built-in groove styles for both supported meters', () => {
+    expect(presetsForMeter('4/4').map(preset => preset.style)).toEqual(['straight', 'hard-rock', 'shuffle', 'four-floor']);
+    expect(presetsForMeter('12/8').map(preset => preset.style)).toEqual(['straight', 'shuffle', 'hard-rock', 'four-floor']);
+    expect(DRUM_GROOVE_PRESETS.every(preset => Object.values(preset.steps).flat().every(step => step >= 0 && step < (preset.meter === '12/8' ? 12 : 16)))).toBe(true);
+  });
+
+  it('adapts drum step grids to the destination meter length', () => {
+    expect(adaptDrumSteps([true, false, false, true], 8)).toEqual([true, false, false, false, false, false, true, false]);
+    expect(adaptDrumSteps([], 12)).toEqual(Array(12).fill(false));
+  });
+
+  it('applies a preset without changing mixer, mute, or effects settings', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.drumTracks.update(tracks => tracks.map(track => track.id === 'kick'
+      ? { ...track, steps: Array(16).fill(true), volume: 31, muted: true, effects: { wet: 27, dry: 72, decaySeconds: 1.25, reverbPreset: 'hall' } }
+      : track));
+    studio.applyDrumPreset(DRUM_GROOVE_PRESETS.find(preset => preset.id === 'rock-44')!);
+
+    const kick = studio.drumTracks().find(track => track.id === 'kick');
+    expect(kick?.steps).toEqual([true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false]);
+    expect(kick).toMatchObject({ volume: 31, muted: true, effects: { wet: 27, dry: 72, decaySeconds: 1.25, reverbPreset: 'hall' } });
+  });
+
+  it('does not start preset preview while song playback is active', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.isPlaying.set(true);
+    expect(studio.previewDrumPreset(DRUM_GROOVE_PRESETS[0])).toBe(false);
+    expect(studio.isPreviewingDrumPreset()).toBe(false);
+  });
+
+  it('stops the one-bar preset preview at the end of its measure', () => {
+    vi.useFakeTimers();
+    try {
+      const studio = TestBed.inject(StudioStateService);
+      const silentPreset = { ...DRUM_GROOVE_PRESETS[0], steps: {} };
+      expect(studio.previewDrumPreset(silentPreset)).toBe(true);
+      expect(studio.isPreviewingDrumPreset()).toBe(true);
+      vi.advanceTimersByTime(2000);
+      expect(studio.isPreviewingDrumPreset()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('previews the same selected fill events used by the 4/4 and 12/8 scheduler', () => {
+    const studio = TestBed.inject(StudioStateService);
+    expect(studio.previewDrumFill(0)).toBe(false);
+    expect(studio.previewDrumFill(1)).toBe(true);
+    expect(studio.previewedDrumPresetId()).toBe('fill-1');
+    studio.stopDrumPresetPreview();
+    studio.setTimeSignature('12/8');
+    expect(studio.previewDrumFill(2)).toBe(true);
+    studio.stopDrumPresetPreview();
   });
 
   it('provides live beat and drum cursor values', () => {
@@ -501,6 +573,37 @@ describe('Phase 1 routes and shared playback state', () => {
       expect(result.value.notation.text).toContain('A:');
       expect(result.value.drums.tracks).toHaveLength(7);
     }
+  });
+
+  it('round-trips bounded per-instrument reverb and decay settings', () => {
+    const source = JSON.stringify({
+      title: 'Effects',
+      progression: 'C | G',
+      drums: { tracks: [{ id: 'kick', name: 'Kick', steps: [], volume: 40, effects: { wet: 130, dry: -5, decaySeconds: 4, reverbPreset: 'hall' } }] }
+    });
+    const result = parseAgSongJson(source);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.drums.tracks[0].effects).toEqual({ wet: 100, dry: 0, decaySeconds: 3, reverbPreset: 'hall' });
+    }
+  });
+
+  it('writes drum effect controls into an exported song and restores them', () => {
+    const studio = TestBed.inject(StudioStateService);
+    studio.setDrumEffects('kick', { wet: 35, dry: 80, decaySeconds: 1.1, reverbPreset: 'plate' });
+    const exported = JSON.stringify(studio.createRecoverySnapshot());
+    const result = parseAgSongJson(exported);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.drums.tracks.find(track => track.id === 'kick')?.effects)
+        .toEqual({ wet: 35, dry: 80, decaySeconds: 1.1, reverbPreset: 'plate' });
+    }
+  });
+
+  it('keeps legacy drum tracks on their original sound defaults', () => {
+    const result = parseAgSongJson(JSON.stringify({ title: 'Legacy drums', progression: 'C', drums: { tracks: [{ id: 'kick', name: 'Kick', steps: [true] }] } }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.drums.tracks[0].effects).toBeUndefined();
   });
 
   it('migrates legacy progression data with a warning', () => {

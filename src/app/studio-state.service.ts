@@ -1,7 +1,8 @@
 import { AgSongFile, CounterDisplayMode, parseAgSongJson, serializeAgSong } from './song-file';
 import { computed, effect, Injectable, OnDestroy, signal } from '@angular/core';
-import { DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mixer.component';
+import { DrumEffects, DrumTrack, DrumType, DrumMuteChange, DrumVolumeChange } from './drum-mixer.component';
 import { DrumFillPattern, DrumFillEvent, buildDrumFill, isFillBoundary, getBeatDurationSeconds } from './drum-groove';
+import { DrumGroovePreset, tracksForDrumPreset } from './drum-presets';
 import { parseSongNotation } from './song-notation';
 import { analyzeChordInKey, buildBassVoicing, formatDisplayNote, formatKey, parseKey } from './harmony-analysis';
 
@@ -373,7 +374,11 @@ export class StudioStateService implements OnDestroy {
 
   private audioCtx: AudioContext | null = null;
   private timerId: number | null = null;
+  private previewTimerId: number | null = null;
+  private previewImpulseBuffers = new Map<string, AudioBuffer>();
   private recoveryTimer: number | null = null;
+  isPreviewingDrumPreset = signal(false);
+  previewedDrumPresetId = signal<string | null>(null);
 
   constructor() {
     effect(() => {
@@ -398,6 +403,7 @@ export class StudioStateService implements OnDestroy {
   ngOnDestroy(): void {
     if (this.recoveryTimer !== null) window.clearTimeout(this.recoveryTimer);
     this.stopPlayback();
+    this.stopDrumPresetPreview();
   }
 
   setTitle(title: string): void { this.title.set(title); }
@@ -540,6 +546,7 @@ export class StudioStateService implements OnDestroy {
 
   setTimeSignature(timeSignature: '4/4' | '12/8'): void {
     if (this.timeSignature() === timeSignature) return;
+    this.stopDrumPresetPreview();
     const oldCount = this.meterStepCount();
     const newCount = timeSignature === '12/8' ? 12 : 16;
     this.drumTracks.update(tracks => tracks.map(track => {
@@ -560,6 +567,7 @@ export class StudioStateService implements OnDestroy {
 
   togglePlay(): void { this.isPlaying() ? this.stopPlayback() : this.startPlayback(); }
   startPlayback(): void {
+    this.stopDrumPresetPreview();
     this.getAudioContext();
     this.isPlaying.set(true);
     this.currentStep.set(0);
@@ -669,16 +677,19 @@ export class StudioStateService implements OnDestroy {
     if (volume === 0) return;
 
     const beatDurationSeconds = getBeatDurationSeconds(this.bpm());
+    const configuredDecay = track?.effects?.decaySeconds;
 
     if (type === 'kick') {
       const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      const decay = configuredDecay ?? 0.15;
       osc.frequency.setValueAtTime(120, now); osc.frequency.exponentialRampToValueAtTime(25, now + 0.15);
-      gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.16);
+      gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
+      osc.connect(gain); this.connectDrumOutput(gain, track, ctx, now); osc.start(now); osc.stop(now + decay + 0.01);
       return;
     }
 
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * (type === 'crash' ? beatDurationSeconds : 0.2), ctx.sampleRate);
+    const noiseDuration = Math.max(0.05, Math.min(5, configuredDecay ?? (type === 'crash' ? beatDurationSeconds : 0.2)));
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * noiseDuration), ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const noise = ctx.createBufferSource(); noise.buffer = buffer;
@@ -686,26 +697,65 @@ export class StudioStateService implements OnDestroy {
     if (type === 'cowbell') {
       const osc = ctx.createOscillator(); const gain = ctx.createGain();
       osc.type = 'square'; osc.frequency.setValueAtTime(540, now);
-      gain.gain.setValueAtTime(volume * 0.45, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.13);
+      const decay = configuredDecay ?? 0.12;
+      gain.gain.setValueAtTime(volume * 0.45, now); gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
+      osc.connect(gain); this.connectDrumOutput(gain, track, ctx, now); osc.start(now); osc.stop(now + decay + 0.01);
       return;
     }
     filter.type = type === 'snare' || type === 'snareBrush' ? 'highpass' : 'bandpass';
     filter.frequency.value = type === 'snareBrush' ? 650 : type === 'snare' ? 1000 : type === 'crash' ? 5500 : 7000;
     const gain = ctx.createGain();
     if (type === 'crash') {
+      const decay = configuredDecay ?? Math.min(beatDurationSeconds, 0.8);
       gain.gain.setValueAtTime(volume * 0.42, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(beatDurationSeconds, 0.8));
+      gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
       noise.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      this.connectDrumOutput(gain, track, ctx, now);
       noise.start(now);
       return;
     }
 
+    const decay = configuredDecay ?? 0.2;
     gain.gain.setValueAtTime(volume * (type === 'snareBrush' ? 0.35 : 0.6), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination); noise.start(now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
+    noise.connect(filter); filter.connect(gain); this.connectDrumOutput(gain, track, ctx, now); noise.start(now);
+  }
+
+  private connectDrumOutput(gain: GainNode, track: DrumTrack | undefined, ctx: AudioContext, now: number): void {
+    const effects = track?.effects;
+    if (!effects) {
+      gain.connect(ctx.destination);
+      return;
+    }
+
+    const dry = ctx.createGain();
+    dry.gain.setValueAtTime(effects.dry / 100, now);
+    gain.connect(dry);
+    dry.connect(ctx.destination);
+
+    if (effects.wet > 0) {
+      const convolver = ctx.createConvolver();
+      const wet = ctx.createGain();
+      const cacheKey = `${ctx.sampleRate}:${effects.reverbPreset}:${effects.decaySeconds}`;
+      let impulse = this.previewImpulseBuffers.get(cacheKey);
+      if (!impulse) {
+        const presetScale = effects.reverbPreset === 'hall' ? 1.35 : effects.reverbPreset === 'plate' ? 0.78 : 1;
+        const length = Math.max(1, Math.floor(ctx.sampleRate * Math.min(5, effects.decaySeconds * presetScale)));
+        impulse = ctx.createBuffer(1, length, ctx.sampleRate);
+        const samples = impulse.getChannelData(0);
+        for (let index = 0; index < samples.length; index++) {
+          const progress = index / Math.max(1, samples.length - 1);
+          samples[index] = (Math.random() * 2 - 1) * Math.exp(-6 * progress);
+        }
+        this.previewImpulseBuffers.set(cacheKey, impulse);
+      }
+      convolver.buffer = impulse;
+      wet.gain.setValueAtTime(effects.wet / 100, now);
+      gain.connect(convolver);
+      convolver.connect(wet);
+      wet.connect(ctx.destination);
+    }
   }
 
   private playSound(midiNotes: number | number[], block: boolean, durationMs: number): void {
@@ -746,6 +796,65 @@ export class StudioStateService implements OnDestroy {
     this.drumTracks.update(tracks => tracks.map(track => track.id === change.id
       ? { ...track, muted: change.muted }
       : track));
+  }
+
+  setDrumEffects(id: DrumType, effects: DrumEffects): void {
+    this.drumTracks.update(tracks => tracks.map(track => track.id === id
+      ? { ...track, effects: { ...effects } }
+      : track));
+  }
+
+  applyDrumPreset(preset: DrumGroovePreset): void {
+    this.stopDrumPresetPreview();
+    this.drumTracks.set(tracksForDrumPreset(preset, this.drumTracks(), this.timeSignature()));
+  }
+
+  previewDrumPreset(preset: DrumGroovePreset): boolean {
+    if (this.isPlaying() || !this.drumsEnabled()) return false;
+    this.stopDrumPresetPreview();
+    const previewTracks = tracksForDrumPreset(preset, this.drumTracks(), this.timeSignature());
+    return this.scheduleDrumPreview(preset.id, step => {
+      previewTracks.forEach(track => {
+        if (track.steps[step] && !track.muted) this.playDrumSound(track.id);
+      });
+    });
+  }
+
+  previewDrumFill(pattern: DrumFillPattern): boolean {
+    if (this.isPlaying() || !this.drumsEnabled() || pattern === 0) return false;
+    const events = buildDrumFill(this.timeSignature(), pattern);
+    if (!events.length) return false;
+    this.stopDrumPresetPreview();
+    return this.scheduleDrumPreview(`fill-${pattern}`, step => {
+      events.filter(event => event.step === step).forEach(event => this.playDrumSound(event.instrument));
+    });
+  }
+
+  private scheduleDrumPreview(id: string, playStep: (step: number) => void): boolean {
+    const ticksPerMeasure = this.getTicksPerMeasure();
+    const ticksPerStep = ticksPerMeasure / this.meterStepCount();
+    let tick = 0;
+    this.isPreviewingDrumPreset.set(true);
+    this.previewedDrumPresetId.set(id);
+
+    const playTick = (): void => {
+      if (tick % ticksPerStep === 0) playStep(tick / ticksPerStep);
+      tick++;
+      if (tick >= ticksPerMeasure) this.stopDrumPresetPreview();
+    };
+
+    playTick();
+    if (tick < ticksPerMeasure) this.previewTimerId = window.setInterval(playTick, this.getTickIntervalMs());
+    return true;
+  }
+
+  stopDrumPresetPreview(): void {
+    if (this.previewTimerId !== null) {
+      window.clearInterval(this.previewTimerId);
+      this.previewTimerId = null;
+    }
+    this.isPreviewingDrumPreset.set(false);
+    this.previewedDrumPresetId.set(null);
   }
 
   setFill4Pattern(pattern: number): void { this.fill4Pattern.set(this.validFillPattern(pattern)); }
