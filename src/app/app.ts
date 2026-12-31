@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, ViewEncapsulation, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import packageJson from '../../package.json';
 import { StudioStateService } from './studio-state.service';
 
 @Component({
@@ -14,7 +15,7 @@ import { StudioStateService } from './studio-state.service';
         <div class="brand">
           <div class="brand-mark">♪</div>
           <div>
-            <h1>Arpeggiator &amp; Groove Studio</h1>
+            <h1>Arpeggiator &amp; Groove Studio <span class="brand-version" aria-label="Versione">v{{ version }}</span></h1>
             <p>Synth &amp; Drum Machine</p>
           </div>
         </div>
@@ -95,6 +96,7 @@ import { StudioStateService } from './studio-state.service';
 })
 export class App implements OnDestroy {
   readonly studio = inject(StudioStateService);
+  readonly version = packageJson.version;
 
   onTempoInput(event: Event): void {
     const input = event.target as HTMLInputElement;

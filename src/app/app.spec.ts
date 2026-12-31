@@ -10,10 +10,24 @@ import { createAgSongFile, fileNameForTitle, parseAgSongJson, serializeAgSong } 
 import { buildDrumFill, getBeatDurationSeconds, isFillBoundary, resolveActivePatternSlot, resolveFillLength, stepMapToFillEvents } from './drum-groove';
 import { adaptDrumSteps, DRUM_GROOVE_PRESETS, presetsForMeter } from './drum-presets';
 import { analyzeChordInKey, buildBassVoicing, parseKey, relativeKeyName } from './harmony-analysis';
+import packageJson from '../../package.json';
 
 describe('Phase 1 routes and shared playback state', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideRouter(appRoutes)] });
+  });
+
+  it('displays the three-component app version next to the title', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const heading = fixture.nativeElement.querySelector('h1');
+    expect(heading?.textContent).toContain('Arpeggiator & Groove Studio');
+
+    const version = fixture.nativeElement.querySelector('.brand-version');
+    expect(version?.textContent?.trim()).toBe(`v${packageJson.version}`);
+    expect(packageJson.version.split('.')).toHaveLength(3);
+    expect(packageJson.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('has all primary routes and a song fallback', () => {
