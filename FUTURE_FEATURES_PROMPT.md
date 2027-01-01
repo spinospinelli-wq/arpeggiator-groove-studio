@@ -187,6 +187,9 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - preserve existing playback, metering, drum, and saved-song behavior;
 - add route, parsing, editing, accessibility, and responsive viewport regression tests.
 
+## phase 13 - Count-in
+
+Add a two-measure count-in with ticks when the play button is pressed, before the song actually starts.
 
 ## Known bugs
 1. when playing a song in the tab Canzone, if the current bar is below the window viewport, the viewport scrolls correctly. But when the song wraps around the end, the viewport does not move.
@@ -196,6 +199,8 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - Fixed: the original repeat-support bug (repeat notation and playback expansion, including multiple endings) was corrected in `72004ad`, with regression coverage in `src/app/app.spec.ts`.
 
 2. The `-` for minor chord is currently not supported.  For instance it should be, `G-7` == `Gmin7` == `G Bb D F` ; this is quite different from `Gmaj7` == `G B D F#`
+
+3. Future fix (not implemented): when following playback, the top of the viewport should align with the top of the measure cell, not with the active chord text. The current fix avoids covering the cell with the sticky header/nav, but exact cell alignment is deferred — better is the enemy of good.
 
 
 ## Decisions
