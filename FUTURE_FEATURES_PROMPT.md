@@ -12,6 +12,23 @@ After completing each phase:
 
 Use the Angular 22 architecture already present in the workspace. Prefer explicit TypeScript data models and pure helper functions for parsing, notation, and musical calculations. Keep UI components responsive and usable on a smartphone.
 
+## Implementation status
+
+| Phase | Status | Evidence |
+|---|---|---|
+| 1 — Separate views and navigation | **Implemented** — route/page components and templates (`6151bd6`) |
+| 2 — Foundation and chord extension support | **Implemented** — chord dictionary, slash chords, tests (`c10fa83`) |
+| 3 — Notation and song structure | **Implemented** — repeats, sections, endings, and repeat regression fix (`9ec6df4`, `72004ad`) |
+| 4 — File-based song storage | **Implemented** after format negotiation — `.groove.json`, save/load/recovery, fixtures (`6748d14`) |
+| 5 — Drum instruments and musician-oriented fills | **Implemented** — crash, cowbell, brush snare, fills, 12/8 (`a5bfb92`) |
+| 6 — Harmony analysis and alternate voicing | **Implemented** — key analysis, Roman numerals, voicing fixes (`bf9d5f2`, `e56fd30`, `12c9615`) |
+| 7 — Standalone browser and smartphone support | **Not implemented** — no PWA manifest, service worker, icons, or deployment config yet |
+| 8 — iReal compatibility | **Not implemented** — no iReal parser/exporter yet |
+| 9 — Metronome training | **Not implemented** — no practice/tempo-change mode yet |
+| 10 — Drum groove presets | **Implemented** — presets, editable fill slots, effects, `PHASE_10_IMPLEMENTATION_STATE.md` (`aad4a08`) |
+| 11 — Bass-clef chord voicing notation | **Not implemented** |
+| 12 — Canzone tab revision | **Not implemented** |
+
 ## Phase 1 — Separate views and navigation
 
 Split the monolithic UI into separate Angular route/page components and templates:
@@ -172,7 +189,10 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 
 
 ## Known bugs
-1. Fix song repeat support: repeat notation is currently not working reliably and needs investigation, correction, and regression tests for playback expansion, including multiple endings.
+1. when playing a song in the tab Canzone, if the current bar is below the window viewport, the viewport scrolls correctly. But when the song wraps around the end, the viewport does not move.
+
+- Fixed: the original repeat-support bug (repeat notation and playback expansion, including multiple endings) was corrected in `72004ad`, with regression coverage in `src/app/app.spec.ts`.
+
 
 ## Decisions
 - In the Canzone notation editor, focusing the edit area must not copy or otherwise alter the system clipboard. Provide an explicit copy icon/button positioned outside the edit area on the top-right corner; copy the notation only when the user activates it.
