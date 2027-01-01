@@ -44,3 +44,8 @@ __screenshots__/
 Thumbs.db
 .vercel
 .env*
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

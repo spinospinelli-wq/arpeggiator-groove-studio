@@ -86,8 +86,9 @@ function parseChordParts(chordSymbol: string): ChordParts {
   const slashMatch = slashParts[1]?.match(/^([A-Ga-g][#b]?)/);
   const slashBass = slashMatch ? canonicalNote(slashMatch[1]) : null;
   const quality = (slashParts[0] ?? '').trim().toLowerCase().replaceAll('♭', 'b');
+  const normalizedQuality = quality.startsWith('-') && quality.length > 1 ? 'm' + quality.slice(1) : quality;
 
-  let qualityCode = quality;
+  let qualityCode = normalizedQuality;
   if (['m', 'min', '-'].includes(quality)) qualityCode = 'm';
   else if (['m7', 'min7'].includes(quality)) qualityCode = 'm7';
   else if (['m6', 'min6'].includes(quality)) qualityCode = 'm6';

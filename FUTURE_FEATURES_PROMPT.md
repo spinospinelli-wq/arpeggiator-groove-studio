@@ -191,7 +191,11 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 ## Known bugs
 1. when playing a song in the tab Canzone, if the current bar is below the window viewport, the viewport scrolls correctly. But when the song wraps around the end, the viewport does not move.
 
+   - Covered by `e2e/canzone-wrap.spec.ts` (Playwright, 412×924 viewport); the test fails when the scroll uses `block: 'nearest'` and passes with the fixed `block: 'start'` targeting.
+
 - Fixed: the original repeat-support bug (repeat notation and playback expansion, including multiple endings) was corrected in `72004ad`, with regression coverage in `src/app/app.spec.ts`.
+
+2. The `-` for minor chord is currently not supported.  For instance it should be, `G-7` == `Gmin7` == `G Bb D F` ; this is quite different from `Gmaj7` == `G B D F#`
 
 
 ## Decisions
@@ -214,4 +218,8 @@ Revisit the `Canzone` view as a complete musician-oriented song workspace:
 - Include loading, empty, disabled, and error states for new UI.
 - Keep all web audio initialization behind an explicit user action when required by browser policies.
 - Verify the final app on a desktop browser and at least one smartphone-size viewport.
+- Run the e2e suite with `npm run test:e2e` (Playwright, mobile 412×924 viewport) for
+  changes that affect playback scrolling, routing, responsive layout, or the Canzone view;
+  it must pass before reporting completion. Run `npx playwright install chromium` once if
+  the browser is not installed yet.
 - Each implementation action should increment the third element of the semantic version. The program should display near `Arpeggiator & Groove Studio` the three-compoment version number.

@@ -86,7 +86,9 @@ export function parseChordSymbol(chordStr: string): ParsedChord {
   const slashBass = slashParts.length > 1 && slashParts[1]
     ? canonicalNote(slashParts[1].trim().match(/^([A-Ga-g][#b]?)/)?.[1] ?? slashParts[1].trim())
     : null;
-  const qualityKey = rawQuality.toLowerCase();
+  const qualityKey = rawQuality.toLowerCase().startsWith('-')
+    ? 'm' + rawQuality.toLowerCase().slice(1)
+    : rawQuality.toLowerCase();
 
   let matched = CHORD_QUALITIES.find(item => item.spellings.some(spelling => spelling.toLowerCase() === qualityKey));
   matched ??= CHORD_QUALITIES[CHORD_QUALITIES.length - 1];
