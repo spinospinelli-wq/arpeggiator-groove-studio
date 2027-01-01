@@ -52,8 +52,19 @@ export class SongComponent {
            ) as HTMLElement | null;
            const target = activeChord ?? activeMeasure;
 
-           if (target && typeof target.scrollIntoView === 'function') {
-             target.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+           if (!target) return;
+
+           const header = document.querySelector<HTMLElement>('.app-header');
+           const nav = document.querySelector<HTMLElement>('.app-nav');
+           const stickyBottom = Math.max(
+             header?.getBoundingClientRect().bottom ?? 0,
+             nav?.getBoundingClientRect().bottom ?? 0
+           ) + 8;
+           const rect = target.getBoundingClientRect();
+
+           if (rect.top < stickyBottom || rect.bottom > window.innerHeight) {
+             const nextScroll = rect.top + window.scrollY - stickyBottom;
+             window.scrollTo({ top: Math.max(0, nextScroll), behavior: 'smooth' });
            }
          });
        });

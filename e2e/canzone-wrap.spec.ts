@@ -15,6 +15,7 @@ interface PlayState {
   activeBottom: number | null;
   scrollY: number;
   viewportHeight: number;
+  headerBottom: number;
 }
 
 async function readState(page: import('@playwright/test').Page): Promise<PlayState> {
@@ -26,7 +27,11 @@ async function readState(page: import('@playwright/test').Page): Promise<PlaySta
       activeTop: rect ? Math.round(rect.top) : null,
       activeBottom: rect ? Math.round(rect.bottom) : null,
       scrollY: Math.round(window.scrollY),
-      viewportHeight: window.innerHeight
+      viewportHeight: window.innerHeight,
+      headerBottom: Math.max(
+        document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0,
+        document.querySelector('.app-nav')?.getBoundingClientRect().bottom ?? 0
+      )
     };
   });
 }
@@ -42,23 +47,31 @@ test('Canzone viewport follows playback when the song wraps around the end', asy
 
   await page.locator('button.transport').click();
 
+  for (const index of ['6', '7']) {
+    await page.waitForFunction(
+      (target) => document.querySelector('.measure.active')?.getAttribute('data-measure-index') === target,
+      index,
+      { timeout: 60_000 }
+    );
+    const bar = await readState(page);
+    expect(bar.activeTop).toBeGreaterThanOrEqual(bar.headerBottom);
+    expect(bar.activeBottom).toBeLessThanOrEqual(bar.viewportHeight);
+  }
+
   let previous: PlayState | null = null;
   let wrapped = false;
 
   await expect.poll(async () => {
     const state = await readState(page);
-    if (state.activeIndex === '0' && previous && previous.activeIndex !== '0') {
-      wrapped = true;
-      expect(state.activeTop).toBeLessThanOrEqual(50);
-      expect(
-        state.scrollY >= previous.scrollY || state.activeTop <= 10,
-        `scrollY stayed at ${previous.scrollY} and active measure was at ${state.activeTop}px`
-      ).toBeTruthy();
-      return true;
+    if (previous && state.activeIndex === '0' && previous.activeIndex !== '0') wrapped = true;
+    if (wrapped) {
+      return state.activeTop !== null && state.activeTop >= state.headerBottom - 1;
     }
     previous = state;
     return false;
   }, { timeout: 120_000, intervals: [250, 500, 1000] }).toBe(true);
 
   expect(wrapped).toBe(true);
+  const finalState = await readState(page);
+  expect(finalState.activeTop).toBeGreaterThanOrEqual(finalState.headerBottom);
 });
